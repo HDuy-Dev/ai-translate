@@ -76,6 +76,11 @@ console.log('ok lib');
   assert.strictEqual(r.ipa, '/x/');
   assert.ok(!calls.some(u => u.includes('generativelanguage')));
   assert.strictEqual(chrome.storage.session.m.history[0].source, 'deploy');
+  // Google refusing traffic is not a Gemini key problem
+  for (const [status, kind] of [[403, 'network'], [429, 'busy']]) {
+    globalThis.fetch = async () => ({ ok: false, status, json: async () => null });
+    assert.strictEqual((await B.translate({ text: 'blocked ' + status, mode: 'direct' })).error.kind, kind);
+  }
   console.log('ok background');
 })().catch(e => { console.error(e); process.exit(1); });
 
@@ -98,3 +103,11 @@ assert.ok(!around.includes('adQssw5c'), around.slice(0, 60));
 assert.strictEqual(L.contextAround('river  bank\n then the ', 'bank', ' of the river'), 'river bank then the bank of the river');
 assert.ok(L.contextAround('a'.repeat(2000) + ' ', 'bank', ' ' + 'b '.repeat(2000)).length <= 1206);
 console.log('ok context');
+
+assert.strictEqual(L.errorText({ kind: 'other', message: 'Unterminated string in JSON' }), 'Không dịch được, thử lại.');
+assert.strictEqual(L.errorText({ kind: 'busy' }), 'Google đang tạm giới hạn, thử lại sau ít phút.');
+assert.strictEqual(L.errorText({ kind: 'network' }), 'Không kết nối được dịch vụ dịch. Kiểm tra mạng rồi thử lại.');
+assert.strictEqual(L.errorText({ kind: 'timeout' }), 'Quá thời gian chờ, thử lại.');
+for (const k of ['secret', 'long', 'empty']) assert.ok(!L.canRetry(k), k);
+assert.ok(L.canRetry('other'));
+console.log('ok errors');

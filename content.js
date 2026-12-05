@@ -32,10 +32,14 @@ function place() {
   const pos = placeBox(
     { left: rect.left - scrollX, top: rect.top - scrollY, bottom: rect.bottom - scrollY },
     { w: box.offsetWidth, h: box.offsetHeight },
-    { w: document.documentElement.clientWidth, h: innerHeight });
+    // clientHeight excludes a horizontal scrollbar, but means the viewport only in standards mode.
+    { w: document.documentElement.clientWidth, h: document.compatMode === 'CSS1Compat' ? document.documentElement.clientHeight : innerHeight });
   box.style.left = pos.left + scrollX + 'px';
   box.style.top = pos.top + scrollY + 'px';
 }
+
+// Late web fonts or stylesheet change the size after the first measurement.
+new ResizeObserver(() => place()).observe(box);
 
 function show(...nodes) {
   body.replaceChildren(...nodes.filter(Boolean));
@@ -166,7 +170,6 @@ async function open(text, sel) {
   if (!box.isConnected) root.append(sheet, style, box);
   if (!sheet.href && chrome.runtime?.id) { // getURL throws once the extension was reloaded
     loadFonts();
-    sheet.onload = place;
     sheet.href = chrome.runtime.getURL('tokens.css');
   }
   document.documentElement.append(host);
@@ -175,15 +178,16 @@ async function open(text, sel) {
 
 // Keep events inside the bubble so the page (modals, etc.) does not react to them.
 host.addEventListener('mousedown', () => { downInside = true; });
-for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'keyup']) host.addEventListener(type, e => e.stopPropagation());
+for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup']) host.addEventListener(type, e => e.stopPropagation());
 
-document.addEventListener('mousedown', e => {
+// Capture on window: pages that stopPropagation() cannot hide these from us.
+window.addEventListener('mousedown', e => {
   if (e.target === host) return;
   downInside = false;
   if (selected) hide();
-});
+}, true);
 
-document.addEventListener('mouseup', e => {
+window.addEventListener('mouseup', e => {
   if (e.target === host || e.button !== 0) return;
   if (downInside) { downInside = false; return; } // drag that started in the bubble
   const origin = e.composedPath()[0];
@@ -193,6 +197,6 @@ document.addEventListener('mouseup', e => {
     if (!text || !sel.rangeCount || editable(origin) || editable(sel.anchorNode) || editable(document.activeElement)) return;
     open(text, sel);
   });
-});
+}, true);
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && selected) hide(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && selected) hide(); }, true);

@@ -129,7 +129,12 @@ const record = (type, source, result) =>
     await chrome.storage.session.set({ history: addHistory(history, { type, source, result, time: Date.now() }) });
   }).catch(e => console.warn('history', e)));
 
-const errorOf = e => ({ kind: errorKind(e.status, e.message), message: String(e.message || e) });
+const errorOf = e => {
+  console.warn(e); // the UI shows a Vietnamese summary, the detail stays here
+  return { kind: errorKind(e.status, e.message), message: String(e.message || e) };
+};
+// Google Translate needs no key, so its 403 must not be reported as a bad one.
+const googleErrorOf = e => ({ ...errorOf(e), kind: e.status === 429 ? 'busy' : 'network' });
 
 async function direct(text) {
   const g = await googleTranslate(text);
@@ -168,7 +173,7 @@ async function translate({ text, context = '', title = '', mode }) {
     const res = cache.get(key) || remember(key, await direct(text));
     await record('select', text, { english: res.english, translation: res.translation });
     return fallback ? { ...res, fallback } : res;
-  } catch (e) { return { error: errorOf(e) }; }
+  } catch (e) { return { error: googleErrorOf(e) }; }
 }
 
 let latest = 0;

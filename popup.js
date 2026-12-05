@@ -51,7 +51,7 @@ function failure(error) {
   const needsKey = error.kind === 'nokey' || error.kind === 'badkey';
   const text = error.kind === 'long' ? 'Quá dài (tối đa 500 ký tự).' : errorText(error);
   return el('div', { class: 'bad notice', role: 'alert' }, text + ' ',
-    needsKey ? settingsButton() : el('button', { type: 'button', class: 'link', onclick: submit }, 'Thử lại'));
+    needsKey ? settingsButton() : canRetry(error.kind) && el('button', { type: 'button', class: 'link', onclick: submit }, 'Thử lại'));
 }
 
 const isBusy = () => state?.status === 'loading' && !isStale(state, Date.now());
@@ -83,7 +83,7 @@ function draw() {
     if (drawnDone !== state.requestId) output.firstChild.scrollIntoView({ block: 'nearest' });
     drawnDone = state.requestId;
   } else {
-    output.replaceChildren(failure(state.status === 'loading' ? { kind: 'other', message: 'quá thời gian chờ' } : state.error));
+    output.replaceChildren(failure(state.status === 'loading' ? { kind: 'timeout' } : state.error));
   }
   drawControls();
 }

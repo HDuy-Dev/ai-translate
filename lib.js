@@ -50,14 +50,20 @@
       empty: 'Chưa có nội dung.',
       nokey: 'Nhập key Gemini để dùng tính năng này.',
       badkey: 'Key không hợp lệ.',
+      busy: 'Google đang tạm giới hạn, thử lại sau ít phút.',
+      network: 'Không kết nối được dịch vụ dịch. Kiểm tra mạng rồi thử lại.',
+      timeout: 'Quá thời gian chờ, thử lại.',
       quota: wait ? `Hết lượt miễn phí, thử lại sau ${Math.ceil(wait[1])} giây.` : 'Hết lượt miễn phí, thử lại sau.',
-    }[kind] || 'Không dịch được: ' + (message || 'lỗi không rõ');
+    }[kind] || 'Không dịch được, thử lại.';
   }
+
+  // Retrying the same input cannot fix these.
+  const canRetry = kind => !['secret', 'long', 'empty'].includes(kind);
 
   // The service worker can be killed mid-request, leaving 'loading' behind forever.
   const isStale = (state, now) => state.status === 'loading' && now - state.startedAt > 30000;
 
-  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText, isStale, contextAround };
+  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText, canRetry, isStale, contextAround };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();
