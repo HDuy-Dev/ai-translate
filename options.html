@@ -1,13 +1,20 @@
 <!doctype html>
+<html lang="vi">
 <meta charset="utf-8">
+<title>Cài đặt Highlight Translate</title>
+<link rel="stylesheet" href="tokens.css">
 <style>
-  body{font:14px/1.5 system-ui,sans-serif;padding:16px;min-width:380px}
-  input{width:100%;box-sizing:border-box;padding:6px 8px;margin:6px 0}
-  .hint{color:#5f6368;font-size:12px}
+  body{min-width:380px;margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
+  input{width:100%;height:36px;margin:6px 0 10px;padding:0 10px;border:1px solid var(--field);border-radius:8px;background:var(--bg);color:var(--text);font:14px var(--sans)}
+  .bar{display:flex;gap:8px}
+  a{color:var(--ink)}
 </style>
 <label for="key"><b>Gemini API key</b></label>
 <input id="key" type="password" autocomplete="off" placeholder="AIza...">
-<button id="save">Lưu</button> <span id="status" role="status"></span>
-<p class="hint">Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>.
-Để trống thì extension dùng Google Dịch thường (không theo ngữ cảnh).</p>
+<div class="bar"><button type="button" class="btn m" id="save">Lưu</button><button type="button" class="btn" id="check">Kiểm tra key</button></div>
+<p id="status" role="status"></p>
+<p class="small">Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a>.
+Không có key thì chỉ dịch trực tiếp bằng Google Dịch.</p>
+<script src="lib.js"></script>
+<script src="ui.js"></script>
 <script src="options.js"></script>
