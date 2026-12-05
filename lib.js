@@ -48,7 +48,10 @@
     }[kind] || 'Không dịch được: ' + (message || 'lỗi không rõ');
   }
 
-  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText };
+  // The service worker can be killed mid-request, leaving 'loading' behind forever.
+  const isStale = (state, now) => state.status === 'loading' && now - state.startedAt > 30000;
+
+  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText, isStale };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();

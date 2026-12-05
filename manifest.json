@@ -11,6 +11,7 @@
     "https://api.dictionaryapi.dev/*"
   ],
   "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Viết câu tiếng Anh" },
   "options_ui": { "page": "options.html", "open_in_tab": false },
   "content_scripts": [{ "matches": ["<all_urls>"], "js": ["lib.js", "ui.js", "content.js"], "all_frames": true }],
   "web_accessible_resources": [{ "resources": ["tokens.css", "fonts/*.woff2"], "matches": ["<all_urls>"] }]

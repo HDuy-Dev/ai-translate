@@ -85,3 +85,8 @@ assert.strictEqual(L.errorText({ kind: 'quota', message: 'Please retry in 31.5s.
 assert.strictEqual(L.errorText({ kind: 'nokey' }), 'Nhập key Gemini để dùng tính năng này.');
 assert.strictEqual(L.errorText({ kind: 'secret' }), 'Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng.');
 console.log('ok ui');
+
+assert.ok(L.isStale({ status: 'loading', startedAt: 0 }, 30001));
+assert.ok(!L.isStale({ status: 'loading', startedAt: 0 }, 29000));
+assert.ok(!L.isStale({ status: 'done', startedAt: 0 }, 99999));
+console.log('ok popup');

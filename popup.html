@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<title>Viết câu tiếng Anh</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body{width:560px;margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
+  main{padding:14px 16px}
+  header,.bar,.toast,.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  h1{margin:0;font-size:15px;font-weight:500;color:var(--ink)}
+  .field{position:relative;margin-top:10px}
+  textarea{display:block;width:100%;min-height:62px;max-height:122px;padding:8px 44px 8px 10px;resize:none;border:1px solid var(--field);border-radius:8px;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
+  #clear{position:absolute;top:4px;right:4px}
+  .bar{margin-top:8px}
+  #count.over{color:var(--bad)}
+  .result{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+  .result .head{margin-bottom:6px;color:var(--ink);font-size:12px;font-weight:500}
+  .result.polite .head,.result.polite .pill{color:var(--org)}
+  .result.polite .pill{background:var(--otint)}
+  .en{font-size:16px}
+  .vi{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+  #output.old{opacity:.5}
+  .toast{margin-top:10px;padding:2px 6px 2px 12px;border-radius:8px;background:#0B3B3D;color:#E8F6F6;font-size:13px}
+  .toast button{height:36px;border:0;background:none;color:#85CED1}
+  details{margin-top:14px}
+  summary{padding:6px 0;cursor:pointer;color:var(--ink);font-size:13px;font-weight:500}
+  .item{display:flex;align-items:center;gap:4px;padding:6px 0;border-top:1px solid var(--line)}
+  .open{display:flex;flex:1;min-width:0;align-items:center;gap:6px;padding:0;border:0;background:none;text-align:left;font-weight:400}
+  button.open:hover{background:var(--soft)}
+  .notice{margin-top:10px}
+</style>
+<main>
+  <header>
+    <h1>Viết câu tiếng Anh</h1>
+    <div class="bar" style="margin:0"><button type="button" class="ib" id="speed" title="Tốc độ đọc"></button><span id="gear"></span></div>
+  </header>
+  <div id="nokey" class="warn notice" role="alert" hidden></div>
+  <div class="field">
+    <textarea id="input" rows="2" aria-label="Câu cần viết lại" placeholder="Gõ tiếng Việt, tiếng Anh hoặc trộn cả hai…"></textarea>
+    <span id="clear"></span>
+  </div>
+  <div class="bar"><span id="count" class="small" role="status"></span><button type="button" class="btn m" id="go">Viết lại</button></div>
+  <div id="toast" class="toast" role="status" hidden><span></span><button type="button">Hoàn tác</button></div>
+  <div id="output" aria-live="polite"></div>
+  <details open>
+    <summary>Lịch sử</summary>
+    <div id="history"></div>
+  </details>
+</main>
+<script src="lib.js"></script>
+<script src="ui.js"></script>
+<script src="popup.js"></script>
