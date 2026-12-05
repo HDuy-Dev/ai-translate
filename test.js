@@ -78,3 +78,10 @@ console.log('ok lib');
   assert.strictEqual(chrome.storage.session.m.history[0].source, 'deploy');
   console.log('ok background');
 })().catch(e => { console.error(e); process.exit(1); });
+
+assert.deepStrictEqual(require('./ui.js').splitSentences('Hi. Are you ok? Yes'), ['Hi.', 'Are you ok?', 'Yes']);
+assert.deepStrictEqual(require('./ui.js').splitSentences('Use v2.0 now.'), ['Use v2.0 now.']);
+assert.strictEqual(L.errorText({ kind: 'quota', message: 'Please retry in 31.5s.' }), 'Hết lượt miễn phí, thử lại sau 32 giây.');
+assert.strictEqual(L.errorText({ kind: 'nokey' }), 'Nhập key Gemini để dùng tính năng này.');
+assert.strictEqual(L.errorText({ kind: 'secret' }), 'Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng.');
+console.log('ok ui');

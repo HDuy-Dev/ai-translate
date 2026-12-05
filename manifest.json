@@ -12,5 +12,6 @@
   ],
   "background": { "service_worker": "background.js" },
   "options_ui": { "page": "options.html", "open_in_tab": false },
-  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "all_frames": true }]
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["lib.js", "ui.js", "content.js"], "all_frames": true }],
+  "web_accessible_resources": [{ "resources": ["tokens.css", "fonts/*.woff2"], "matches": ["<all_urls>"] }]
 }

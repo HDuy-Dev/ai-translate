@@ -36,7 +36,19 @@
     return 'other';
   }
 
-  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind };
+  function errorText({ kind, message = '' }) {
+    const wait = /retry in ([\d.]+)s/i.exec(message);
+    return {
+      secret: 'Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng.',
+      long: 'Đoạn quá dài.',
+      empty: 'Chưa có nội dung.',
+      nokey: 'Nhập key Gemini để dùng tính năng này.',
+      badkey: 'Key không hợp lệ.',
+      quota: wait ? `Hết lượt miễn phí, thử lại sau ${Math.ceil(wait[1])} giây.` : 'Hết lượt miễn phí, thử lại sau.',
+    }[kind] || 'Không dịch được: ' + (message || 'lỗi không rõ');
+  }
+
+  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();
