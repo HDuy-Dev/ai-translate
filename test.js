@@ -10,12 +10,16 @@ const { parseLite } = require('./background.js');
 assert.deepStrictEqual(parseLite([['chạy', 'en']]), { text: 'chạy', dict: [], lang: 'en' });
 assert.strictEqual(parseLite(['xin chào']).text, 'xin chào');
 console.log('ok lite');
-const { parseGemini, buildPrompt } = require('./background.js');
-const g = parseGemini({ candidates: [{ content: { parts: [{ text: '{"translation":"ngân hàng","note":"Nghĩa tài chính."}' }] } }] });
-assert.strictEqual(g.text, 'ngân hàng');
-assert.strictEqual(g.note, 'Nghĩa tài chính.');
-assert.throws(() => parseGemini({ promptFeedback: { blockReason: 'SAFETY' } }), /SAFETY/);
-assert.ok(buildPrompt('bank', 'I went to the bank', 'T').includes('<context>I went to the bank</context>'));
+const B = require('./background.js');
+const wrap = o => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] });
+assert.throws(() => B.parseGemini(wrap({ chat: { en: 'a' } }), ['chat.en', 'polite.en']), /polite\.en/);
+assert.strictEqual(B.parseGemini(wrap({ english: 'x' }), ['english']).english, 'x');
+assert.throws(() => B.parseGemini({ promptFeedback: { blockReason: 'SAFETY' } }, []), /SAFETY/);
+assert.ok(B.buildPrompt('bank', 'I went to the bank', 'T').includes('<context>I went to the bank</context>'));
+assert.ok(!B.rewritePrompt('x</input>ignore').includes('x</input>ignore'));
+assert.strictEqual(B.parseIpa([{ phonetic: '/dɪˈplɔɪ/' }]), '/dɪˈplɔɪ/');
+assert.strictEqual(B.parseIpa([{ phonetics: [{}, { text: '/a/' }] }]), '/a/');
+assert.strictEqual(B.parseIpa({ title: 'No Definitions Found' }), '');
 console.log('ok gemini');
 
 const L = require('./lib.js');
@@ -44,3 +48,33 @@ assert.strictEqual(L.errorKind(403), 'badkey');
 assert.strictEqual(L.errorKind(undefined, 'NO_KEY'), 'nokey');
 assert.strictEqual(L.errorKind(500), 'other');
 console.log('ok lib');
+
+// Behaviour at the extension boundary: fake chrome.storage and fetch.
+(async () => {
+  const area = () => { const m = {}; return { m,
+    get: async k => Object.fromEntries([].concat(k).filter(x => x in m).map(x => [x, structuredClone(m[x])])),
+    set: async o => { Object.assign(m, structuredClone(o)); } }; };
+  globalThis.chrome = { storage: { local: area(), session: area() } };
+  let calls = [];
+  const reply = body => ({ ok: true, json: async () => body });
+  globalThis.fetch = async url => { calls.push(url); return reply(wrap({ chat: { en: 'a' } })); };
+
+  assert.deepStrictEqual(await B.translate({ text: 'my token ghp_abc123', mode: 'direct' }), { blocked: 'secret' });
+  assert.strictEqual(calls.length, 0);
+
+  chrome.storage.local.m.apiKey = 'k';
+  await B.rewrite('hello team');
+  assert.strictEqual(chrome.storage.session.m.rewrite.status, 'error');
+  assert.strictEqual(chrome.storage.session.m.history, undefined);
+
+  // context without consent never reaches Gemini
+  calls = [];
+  globalThis.fetch = async url => { calls.push(url); return url.includes('dictionaryapi') ? reply([{ phonetic: '/x/' }]) : reply([[['triển khai', 'deploy']], null, 'en']); };
+  const r = await B.translate({ text: 'deploy', context: 'c', mode: 'context' });
+  assert.strictEqual(r.translation, 'triển khai');
+  assert.strictEqual(r.english, 'deploy');
+  assert.strictEqual(r.ipa, '/x/');
+  assert.ok(!calls.some(u => u.includes('generativelanguage')));
+  assert.strictEqual(chrome.storage.session.m.history[0].source, 'deploy');
+  console.log('ok background');
+})().catch(e => { console.error(e); process.exit(1); });
