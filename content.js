@@ -1,9 +1,12 @@
 // Selection bubble. Every API call happens in the service worker.
 const host = document.createElement('div');
 const root = host.attachShadow({ mode: 'closed' }); // shadow DOM keeps page CSS out
+// Page rules like `div{position:relative}` still reach the host itself.
+host.style.cssText = 'all:initial!important;position:absolute!important;top:0!important;left:0!important';
 const sheet = el('link', { rel: 'stylesheet' });
 const style = el('style');
-style.textContent = `.card{position:absolute;z-index:2147483647;display:flex;flex-direction:column;
+style.textContent = `:where(.card){background:Canvas;color:CanvasText;border:1px solid;border-radius:12px;font:14px/1.5 system-ui}
+.card{position:absolute;z-index:2147483647;display:flex;flex-direction:column;
   width:min(320px,calc(100vw - 16px));max-height:min(420px,80vh);box-shadow:0 8px 24px rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.12)}
 .body{overflow:auto;padding:12px 14px 10px;min-height:0}
 .foot{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 4px 14px;border-top:1px solid var(--line)}
@@ -19,7 +22,9 @@ let mode = 'direct';
 let consent = false;
 let downInside = false;
 
-const send = message => chrome.runtime.sendMessage(message);
+// async: an orphaned script throws synchronously, and callers need a rejection.
+const send = async message => chrome.runtime.sendMessage(message);
+const save = async values => chrome.storage.local.set(values);
 
 function place() {
   if (!selected || !host.isConnected) return;
@@ -45,7 +50,7 @@ function hide() {
   host.remove();
 }
 
-const settingsLink = () => el('button', { type: 'button', class: 'link', onclick: () => send({ type: 'openOptions' }) }, 'Mở cài đặt');
+const settingsLink = () => el('button', { type: 'button', class: 'link', onclick: () => send({ type: 'openOptions' }).catch(showFailure) }, 'Mở cài đặt');
 
 function showFailure(error) {
   // An extension reload orphans content scripts already running in open tabs.
@@ -111,7 +116,7 @@ function askConsent() {
   const agree = el('button', { type: 'button', class: 'btn m', onclick: async () => {
     consent = true;
     mode = 'context';
-    await chrome.storage.local.set({ consent, mode });
+    await save({ consent, mode }).catch(() => {}); // run() reports an orphaned script
     run();
   } }, 'Đồng ý');
   show(
@@ -123,18 +128,23 @@ function askConsent() {
 toggle.onclick = () => {
   if (effectiveMode() === 'direct' && !consent) return askConsent();
   mode = effectiveMode() === 'context' ? 'direct' : 'context';
-  chrome.storage.local.set({ mode }).catch(() => {});
+  save({ mode }).catch(() => {});
   run();
 };
 
-// Text around the selection (its paragraph), trimmed so long pages don't blow up the prompt.
-function contextOf(sel, text) {
-  let node = sel.getRangeAt(0).commonAncestorContainer;
+// Text around this very selection (not the first matching word), from its paragraph.
+function contextOf(sel) {
+  const range = sel.getRangeAt(0);
+  let node = range.commonAncestorContainer;
   if (node.nodeType !== 1) node = node.parentElement;
   const block = node.closest('p,li,td,dd,blockquote,h1,h2,h3,h4,h5,h6,article,section,div') || node;
-  const all = (block.innerText || block.textContent || '').replace(/\s+/g, ' ').trim();
-  const i = Math.max(0, all.indexOf(text.replace(/\s+/g, ' ')));
-  return all.slice(Math.max(0, i - 600), i + text.length + 600);
+  const before = document.createRange();
+  before.selectNodeContents(block);
+  before.setEnd(range.startContainer, range.startOffset);
+  const after = document.createRange();
+  after.selectNodeContents(block);
+  after.setStart(range.endContainer, range.endOffset);
+  return contextAround(before.toString(), range.toString(), after.toString());
 }
 
 const editable = node => {
@@ -146,18 +156,18 @@ async function open(text, sel) {
   const r = sel.getRangeAt(0).getBoundingClientRect();
   if (!r.width && !r.height) return;
   selected = {
-    text, context: contextOf(sel, text), title: document.title,
+    text, context: contextOf(sel), title: document.title,
     rect: { left: r.left + scrollX, top: r.top + scrollY, bottom: r.bottom + scrollY },
   };
   const mine = selected;
   try { ({ mode = 'direct', consent = false } = await chrome.storage.local.get(['mode', 'consent'])); }
   catch { /* orphaned script: run() reports it */ }
   if (selected !== mine) return;
-  if (!sheet.href) {
+  if (!box.isConnected) root.append(sheet, style, box);
+  if (!sheet.href && chrome.runtime?.id) { // getURL throws once the extension was reloaded
     loadFonts();
-    sheet.href = chrome.runtime?.getURL('tokens.css') || '';
     sheet.onload = place;
-    root.append(sheet, style, box);
+    sheet.href = chrome.runtime.getURL('tokens.css');
   }
   document.documentElement.append(host);
   run();

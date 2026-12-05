@@ -90,3 +90,11 @@ assert.ok(L.isStale({ status: 'loading', startedAt: 0 }, 30001));
 assert.ok(!L.isStale({ status: 'loading', startedAt: 0 }, 29000));
 assert.ok(!L.isStale({ status: 'done', startedAt: 0 }, 99999));
 console.log('ok popup');
+
+// context is masked before it is cut, so a token on the edge cannot leak its tail
+const jwt = 'eyJhbGciOiJI.eyJzdWIiOiIx.36POk6yJV_adQssw5c';
+const around = L.contextAround(jwt + ' ' + 'x '.repeat(290), 'bank', ' ok');
+assert.ok(!around.includes('adQssw5c'), around.slice(0, 60));
+assert.strictEqual(L.contextAround('river  bank\n then the ', 'bank', ' of the river'), 'river bank then the bank of the river');
+assert.ok(L.contextAround('a'.repeat(2000) + ' ', 'bank', ' ' + 'b '.repeat(2000)).length <= 1206);
+console.log('ok context');

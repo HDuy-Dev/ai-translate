@@ -10,6 +10,12 @@
   const hasSecret = text => SECRET.some(re => text.search(re) !== -1);
   const maskSecrets = text => SECRET.reduce((t, re) => t.replace(re, '[ẩn]'), text);
 
+  // Mask before cutting, so a token on the window edge cannot leak its tail.
+  function contextAround(before, selected, after) {
+    const clean = s => maskSecrets(s).replace(/\s+/g, ' ');
+    return (clean(before.slice(-5000)).slice(-600) + clean(selected) + clean(after.slice(0, 5000)).slice(0, 600)).trim();
+  }
+
   function checkText(text, max) {
     if (!text.trim()) return 'empty';
     if (text.length > max) return 'long';
@@ -51,7 +57,7 @@
   // The service worker can be killed mid-request, leaving 'loading' behind forever.
   const isStale = (state, now) => state.status === 'loading' && now - state.startedAt > 30000;
 
-  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText, isStale };
+  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText, isStale, contextAround };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();
