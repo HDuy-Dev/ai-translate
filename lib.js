@@ -1,0 +1,42 @@
+// Pure helpers shared by the service worker, content script, popup and test.js.
+(() => {
+  const SECRET = [
+    /\bhttps?:\/\/\S+|\bwww\.\S+/gi,
+    /[^\s@]+@[^\s@]+\.[^\s@]+/g,
+    /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g,
+    /\b(?:sk-|ghp_|AIza)[\w-]+/g,
+    /(?<!\S)(?=\S*\d)(?=\S*[A-Za-z])\S{20,}/g, // long mixed letter+digit run
+  ];
+  const hasSecret = text => SECRET.some(re => text.search(re) !== -1);
+  const maskSecrets = text => SECRET.reduce((t, re) => t.replace(re, '[ẩn]'), text);
+
+  function checkText(text, max) {
+    if (!text.trim()) return 'empty';
+    if (text.length > max) return 'long';
+    return hasSecret(text) ? 'secret' : null;
+  }
+
+  function addHistory(list, item) {
+    const rest = list.filter(x => !(x.type === item.type && x.source === item.source));
+    let same = 0;
+    return [item, ...rest].filter(x => x.type !== item.type || ++same <= 30);
+  }
+
+  function placeBox(rect, box, view) {
+    const left = Math.max(8, Math.min(rect.left, view.w - box.w - 8));
+    let top = rect.bottom + 6;
+    if (top + box.h > view.h - 8) top = rect.top - box.h - 6;
+    return { left, top: Math.max(8, Math.min(top, view.h - box.h - 8)) };
+  }
+
+  function errorKind(status, message = '') {
+    if (message === 'NO_KEY') return 'nokey';
+    if (status === 429) return 'quota';
+    if (status === 403 || (status === 400 && /api.?key/i.test(message))) return 'badkey';
+    return 'other';
+  }
+
+  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind };
+  Object.assign(globalThis, api);
+  if (typeof module !== 'undefined') module.exports = api;
+})();
