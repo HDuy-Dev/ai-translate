@@ -50,7 +50,7 @@ function showTab() {
   input.placeholder = T().placeholder;
   $('home').setAttribute('aria-label', T().button);
   $('hist').open = state?.status !== 'done';
-  $('saveNote').replaceChildren();
+  clearNotes();
   drawLangs();
   draw(true);
   drawHistory();
@@ -111,20 +111,49 @@ const clearButton = iconButton('x', 'Clear and start over', async () => {
   await session.remove([T().draft, T().slot]); // also makes a running request discard its answer
   state = states[T().slot] = undefined;
   $('hist').open = true;
-  $('saveNote').replaceChildren();
+  clearNotes();
   draw();
   input.focus();
 });
 $('clear').append(clearButton);
 $('gear').append(iconButton('settings', 'Settings', () => openSettings())); // all settings; while any are open it is the close button
 
+// #saveNote: the remove ask and save errors; #saveStatus (an empty live region in the page): the first-save note.
+let answer; // resolves the open remove ask, if any
+function clearNotes() {
+  answer?.(false, false);
+  $('saveNote').replaceChildren();
+  $('saveStatus').replaceChildren();
+}
+// Asks inline (a native confirm() can close the popup); true for Remove. Focus goes back where it was.
+function askRemove() {
+  answer?.(false, false); // a second ask replaces the first, which counts as Cancel
+  const back = document.activeElement;
+  return new Promise(resolve => {
+    answer = (ok, refocus = true) => {
+      answer = null;
+      $('saveNote').replaceChildren();
+      if (refocus) back?.focus();
+      resolve(ok);
+    };
+    const cancel = el('button', { type: 'button', class: 'btn s', onclick: () => answer(false) }, 'Cancel');
+    $('saveNote').replaceChildren(el('div', { class: 'warn notice ask', role: 'alert',
+      onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); answer(false); } } },
+      el('span', {}, 'Remove from review? Progress is lost.'),
+      el('button', { type: 'button', class: 'btn s danger', onclick: () => answer(true) }, 'Remove'), cancel));
+    cancel.focus();
+  });
+}
 // Saves or removes a study item; true when it worked (saveButton flips only then).
 async function toggleSave(item) {
   const old = live(item.key);
-  if (old?.card?.reps > 0 && !confirm('Remove from review? Progress is lost.')) return false;
+  if (old?.card?.reps > 0 && !(await askRemove())) return false;
   const r = await chrome.runtime.sendMessage(old ? { type: 'removeSaved', key: item.key } : { type: 'saveItem', item });
   if (!r?.ok) $('saveNote').replaceChildren(el('p', { class: 'bad', role: 'alert' }, `Couldn't ${old ? 'remove' : 'save'}. Try again.`));
-  else if (!old) firstSave();
+  else {
+    $('saveNote').replaceChildren(); // an earlier "Couldn't save" no longer holds
+    if (!old) firstSave();
+  }
   return !!r?.ok;
 }
 // Once ever: say where saved sentences go.
@@ -132,7 +161,7 @@ async function firstSave() {
   const { firstSaveShown } = await chrome.storage.local.get('firstSaveShown');
   if (firstSaveShown) return;
   chrome.storage.local.set({ firstSaveShown: true });
-  $('saveNote').replaceChildren(el('p', { class: 'good', role: 'status' }, 'Saved. Review it anytime',
+  $('saveStatus').replaceChildren(el('p', { class: 'good' }, 'Saved. Review it anytime',
     el('button', { type: 'button', class: 'link', onclick: openReview }, 'Open review →')));
 }
 // The card's save button, or nothing when the entry has no writeTo side.

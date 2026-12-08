@@ -40,10 +40,12 @@
   .why h3:first-child{margin-top:0}
   .why p{margin:0}
   .why .pill{margin:0 6px 6px 0}
-  #output .good,#saveNote .good{display:flex;align-items:center;gap:6px;margin-top:12px}
+  #output .good,#saveStatus .good{display:flex;align-items:center;gap:6px;margin-top:12px}
   .good svg{width:14px;height:14px}
   #details{margin-top:8px}
-  #saveNote .good{font-weight:400}
+  #saveStatus .good{font-weight:400}
+  #saveNote .ask{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  #saveNote .ask span{flex:1}
   .result .head{color:var(--c)}
   .result .pill{background:var(--ct);color:var(--c);border-color:color-mix(in srgb,var(--c) 30%,transparent)}
   .en{font-size:15px;font-weight:500;padding-top:4px}
@@ -100,6 +102,7 @@
   <div class="bar"><span class="small"><span id="hint"></span><span id="count" role="status"></span></span><button type="button" class="btn m" id="go"></button></div>
   <div id="output" aria-live="polite"></div>
   <div id="saveNote"></div>
+  <div id="saveStatus" role="status"></div>
   <details id="hist" open>
     <summary>History <span id="wipe"></span></summary>
     <div id="selbar" class="selbar" hidden></div>
