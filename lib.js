@@ -180,6 +180,11 @@
   }
 
   // Word-level diff via an LCS table; deletions come before additions at the same spot.
+  // A correction puts the user's sentence, corrected, in the version of its own style ('chat' or 'polite'); the AI writes the other.
+  const fixedSlot = r => (r.kind !== 'correction' ? '' : r.fixed === 'polite' ? 'polite' : 'chat');
+  // Versions worth showing: a correction's other version is left out when it only repeats the corrected one.
+  const words = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const shownSlots = r => ['chat', 'polite'].filter(k => r[k] && !(fixedSlot(r) && k !== fixedSlot(r) && words(r[k].text) === words(r[fixedSlot(r)].text)));
   function wordDiff(from, to) {
     const a = String(from).split(/\s+/).filter(Boolean), b = String(to).split(/\s+/).filter(Boolean);
     const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
@@ -246,12 +251,8 @@
 
   // Review exercise types; AI ones need an API key.
   const OFFLINE_TYPES = ['flashcard', 'type', 'reorder', 'listen'], AI_TYPES = ['gap', 'choice', 'error', 'tone', 'make'];
-  function pickType(chosen, hasKey, random) {
-    if (chosen === 'mix') { const pool = hasKey ? [...OFFLINE_TYPES, ...AI_TYPES] : OFFLINE_TYPES; return pool[Math.floor(random() * pool.length)]; }
-    return AI_TYPES.includes(chosen) && !hasKey ? 'flashcard' : chosen;
-  }
 
-  const api = { OFFLINE_TYPES, AI_TYPES, pickType, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
+  const api = { OFFLINE_TYPES, AI_TYPES, fixedSlot, shownSlots, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
     LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs, sourceLines, formatTranslation };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;

@@ -20,6 +20,14 @@
     language: 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6',
     pencil: 'M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5zM15 5l4 4',
     external: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+    // review exercise kinds
+    keyboard: 'M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
+    reorder: 'M5 4h6a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM15 14h4a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2ZM15 7h4v4M9 17H5v-4',
+    gap: 'M3 12h4M17 12h4M9 9h6v6H9z',
+    list: 'M6 5h.01M6 12h.01M6 19h.01M11 5h9M11 12h9M11 19h9',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4M9 9l4 4M13 9l-4 4',
+    tone: 'M4 7h10M4 12h16M4 17h7M17 4l3 3-3 3',
+    back: 'm15 6-6 6 6 6',
     cards: 'M4 8h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM6 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2',
   };
   function icon(name) {
@@ -136,7 +144,7 @@
     };
     const outside = e => { if (!e.composedPath().includes(wrap)) close(false); }; // composedPath: works inside shadow roots too
     const entries = items.map(it => el('button', { type: 'button', role: 'menuitem', tabindex: '-1', class: it.danger ? 'danger' : '',
-      onclick: () => { close(false); it.onSelect(); } }, icon(it.icon), it.label));
+      onclick: () => { if (!it.keepOpen) close(false); it.onSelect(); } }, icon(it.icon), it.label)); // keepOpen: toggles show their new state in place
     const list = el('div', { class: 'menu', role: 'menu', 'aria-label': label, hidden: '', onkeydown: e => {
       const i = entries.indexOf(e.target.closest('[role=menuitem]'));
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
@@ -191,23 +199,44 @@
     return out;
   }
 
+  // A correction's details (result and history share it): You wrote with removed words struck, Why, phrases to remember.
+  // wrote: false leaves out You wrote, for a place that already shows the changes inline.
+  function fixDetails(source, r, props = {}, wrote = true) {
+    const phrases = r.phrases || [];
+    return el('dl', { ...props, class: 'why ' + (props.class || '') },
+      wrote && el('dt', {}, 'You wrote'), wrote && el('dd', { lang: r.to }, diffView(wordDiff(source, r[fixedSlot(r)].text).filter(([, k]) => k !== 'add'))),
+      r.why && el('dt', {}, 'Why'), r.why && el('dd', { lang: r.from }, r.why),
+      phrases.length > 0 && el('dt', {}, 'Remember'),
+      phrases.length > 0 && el('dd', { class: 'chips' }, ...phrases.map(p => el('span', { class: 'chip' }, el('span', { lang: r.to }, p.text),
+        p.meaning && el('span', { class: 'sub', lang: r.from }, ' — ' + p.meaning)))));
+  }
+  // The changed words of a corrected sentence, highlighted.
+  const fixedText = (source, text) => diffView(wordDiff(source, text).filter(([, k]) => k !== 'del'));
+  // Said when a correction's other version only repeated it: the corrected sentence fits that style too.
+  const toneNote = r => (fixedSlot(r) === 'polite' ? 'Fine for chat too' : 'Already polite');
+
   // One history entry (popup and its full-page tab), kept short: the result (in `to`) and the source (in `from`), one line each.
-  // Clicking unfolds it in place; a rewrite then shows the full source and both versions, A1 and A2/B1.
-  // pick: { checked, onCheck } shows a checkbox (select mode); onDelete and onSave fill the ⋯ menu; saved shows the Saved pill.
+  // Clicking unfolds it in place; a rewrite then shows the full source and both versions, A1 and A2/B1;
+  // a correction keeps its inline changes as the heading and adds IPA and its details.
+  // pick: { checked, onCheck } shows a checkbox (select mode); onSave adds the bookmark toggle (saved: its state); onDelete fills the ⋯ menu.
   function historyRow(item, { pick, onDelete, saved, onSave } = {}) {
     const rewrite = item.type === 'rewrite';
     const { from = '', to = '' } = item.result;
-    const result = rewrite ? item.result.chat.text : item.result.translation;
+    const fix = rewrite && fixedSlot(item.result), main = rewrite && item.result[fix || 'chat']; // a correction leads with its corrected version
+    const result = rewrite ? main.text : item.result.translation;
     const tools = text => el('div', { class: 'acts' }, speakButton(() => text, 'Read aloud', to), copyButton(() => text, 'Copy'));
-    const versions = rewrite ? [['chat', 'A1', item.result.chat], ...(item.result.polite ? [['polite', 'A2/B1', item.result.polite]] : [])] : [];
+    const fixed = !!fix;
+    const shown = rewrite ? shownSlots(item.result) : [];
+    const versions = [['chat', 'A1'], ['polite', 'A2/B1']].filter(([k]) => shown.includes(k)).map(([k, level]) => [k, level, item.result[k]]);
     const open = el('button', { type: 'button', class: 'open', 'aria-expanded': 'false', title: 'Show all',
       onclick: () => open.setAttribute('aria-expanded', row.classList.toggle('full')) },
-      el('span', { class: 'en1', lang: to }, saved && el('span', { class: 'pill saved' }, icon('bookmark'), 'Saved'),
-        rewrite && el('span', { class: 'pill chat' }, 'A1'), result),
-      el('span', { class: 'sub vi1', lang: from }, item.source));
+      el('span', { class: 'en1', lang: to }, fixed ? diffView(wordDiff(item.source, result)) : result),
+      // a correction puts what was wrong and its fix on one line, so the second line is its meaning, not the source again
+      el('span', { class: 'sub vi1', lang: from }, fixed ? main.meaning : item.source));
     const box = pick && el('input', { type: 'checkbox', class: 'pick', 'aria-label': 'Select: ' + result, onchange: e => pick.onCheck(e.target.checked) });
     if (box) box.checked = pick.checked;
     const top = tools(result);
+    if (onSave) top.append(saveButton({ saved, label: result, onToggle: onSave }));
     // Delete asks in the entry itself: its buttons turn into "Delete this entry?  [Delete] [Cancel]" until answered.
     const askDelete = () => {
       const kept = [...top.childNodes];
@@ -223,18 +252,19 @@
       top.replaceChildren(el('span', { class: 'ask', role: 'alert' }, 'Delete this entry?'), yes, cancel);
       cancel.focus();
     };
-    const menu = [
-      onSave && { label: saved ? 'Remove from review' : 'Save to learn', icon: 'bookmark', onSelect: onSave },
-      onDelete && { label: 'Delete', icon: 'trash', danger: true, onSelect: askDelete },
-    ].filter(Boolean);
-    const more = menu.length && menuButton(`More actions: ${result.length > 60 ? result.slice(0, 59) + '…' : result}`, menu); // names the entry, kept short
+    const more = onDelete && menuButton(`More actions: ${result.length > 60 ? result.slice(0, 59) + '…' : result}`, // names the entry, kept short
+      [{ label: 'Delete', icon: 'trash', danger: true, onSelect: askDelete }]);
     if (more) top.append(more);
-    const row = el('div', { class: rewrite ? 'item rw' : 'item' },
+    const row = el('div', { class: rewrite ? 'item rw' + (fixed ? ' fix' : '') : 'item' },
       el('div', { class: 'top' }, box, open, top),
       rewrite && el('div', { class: 'detail' }, ...versions.map(([kind, level, v]) => el('div', { class: 'ver' },
-        el('div', { class: 'grow' }, el('span', { class: 'en1', lang: to }, el('span', { class: 'pill ' + kind }, level), v.text),
-          el('span', { class: 'sub vi1', lang: from }, v.meaning)),
-        tools(v.text)))));
+        el('div', { class: 'grow' }, el('span', { class: 'tags' }, el('span', { class: 'pill ' + kind }, level)),
+          el('span', { class: 'en1', lang: to }, kind === fix ? fixedText(item.source, v.text) : v.text),
+          fixed && (v.ipa || v.reading) && el('span', { class: 'ipa' }, [v.ipa, v.reading].filter(Boolean).join(' · ')),
+          el('span', { class: 'sub vi1', lang: from }, v.meaning),
+          kind === fix && shown.length < 2 && el('span', { class: 'polite-ok' }, icon('check'), toneNote(item.result))),
+        tools(v.text))),
+        fixed && fixDetails(item.source, item.result, {}, false)));
     return row;
   }
 
@@ -245,12 +275,7 @@
     let confirming = false;
     const button = (label, onclick, cls = 'btn') => el('button', { type: 'button', class: cls, onclick }, label);
     async function draw() {
-      const [{ sheet, sheetQueue = [], sheetError, saved = {} }, { writeTo }] = await Promise.all([chrome.storage.local.get(['sheet', 'sheetQueue', 'sheetError', 'saved']), getLangs()]);
-      // Same count as the popup's Review button: live items on the studied side.
-      const mine = Object.values(saved).filter(x => !x.deleted && sameLang(x.lang, writeTo));
-      const due = mine.filter(x => x.card && isDue(x.card, Date.now())).length;
-      const learn = mine.length ? el('div', { class: 'bar' }, el('button', { type: 'button', class: 'btn', onclick: () => chrome.tabs.create({ url: chrome.runtime.getURL('review.html') }) },
-        `Saved to learn · ${mine.length} ${mine.length === 1 ? 'sentence' : 'sentences'}, ${due} due today`, icon('external'))) : '';
+      const { sheet, sheetQueue = [], sheetError } = await chrome.storage.local.get(['sheet', 'sheetQueue', 'sheetError']);
       const waiting = sheet ? sheetQueue.length : 0;
       const lastError = sheetError && syncErrorText(sheetError);
       const shown = note || (lastError && { tone: 'bad', text: lastError });
@@ -259,14 +284,13 @@
       const about = el('p', { class: 'sub' }, 'Your history, settings and API key are kept in a Google Sheets file in your own Google Drive, not on our servers. Don\'t share it: it holds your API key.');
       const noteEl = shown?.text ? el('p', { class: shown.tone === 'bad' ? 'bad' : 'sub', role: shown.tone === 'bad' ? 'alert' : 'status' }, shown.text) : '';
       if (!sheet) return panel.replaceChildren(el('h2', {}, icon('cloudOff'), 'Not synced'), about,
-        sheetQueue.length ? el('p', { class: 'sub' }, `${sheetQueue.length} entries will be saved when you sign in.`) : '', learn, noteEl,
+        sheetQueue.length ? el('p', { class: 'sub' }, `${sheetQueue.length} entries will be saved when you sign in.`) : '', noteEl,
         el('div', { class: 'bar' }, button('Sign in with Google', connect, 'btn m')));
       const cancel = button('Cancel', () => { confirming = false; draw(); });
       panel.replaceChildren(
         el('h2', {}, icon('cloud'), 'Synced with Google'),
         el('p', { class: 'sub' }, 'Account: ', el('span', { class: 'who' }, sheet.email)),
         about,
-        learn,
         waiting ? el('p', { class: 'warn' }, `${waiting} entries not saved yet. Retrying every minute.`) : '',
         noteEl,
         ...(confirming
@@ -293,7 +317,7 @@
       note = { text: 'Disconnected. The file is still in your Drive.' };
       draw();
     }
-    chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.sheet || c.sheetQueue || c.sheetError || c.saved || LANG_KEYS.some(k => c[k]))) draw(); });
+    chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.sheet || c.sheetQueue || c.sheetError)) draw(); });
     draw();
   }
 
@@ -307,6 +331,8 @@
     const ext = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0300-036F,U+1D00-1DBF';
     const faces = [
       ...['400', '500'].flatMap(w => [['HT Sans', `jakarta-latin-${w}`, w, latin], ['HT Sans', `jakarta-vietnamese-${w}`, w, viet]]),
+      // review page headings; variable font, one file covers 700–800
+      ['HT Round', 'baloo-latin-700', '700 800', latin], ['HT Round', 'baloo-vietnamese-700', '700 800', viet],
       ['HT IPA', 'charis-latin-400', '400', latin], ['HT IPA', 'charis-latin-ext-400', '400', ext],
     ];
     for (const [family, file, weight, unicodeRange] of faces) {
@@ -316,7 +342,7 @@
     }
   }
 
-  const api = { splitSentences, icon, el, speak, stopSpeaking, iconButton, speakButton, copyButton, modeSwitch, menuButton, saveButton, diffView, historyRow, mountSync, loadFonts };
+  const api = { splitSentences, icon, el, speak, stopSpeaking, iconButton, speakButton, copyButton, modeSwitch, menuButton, saveButton, diffView, fixDetails, fixedText, toneNote, historyRow, mountSync, loadFonts };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();

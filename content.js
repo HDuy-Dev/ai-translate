@@ -129,7 +129,22 @@ function showFailure(error) {
 }
 
 // The selected text (in r.from) above, its translation (in r.to) below; each can be read aloud.
-function showResult(r) {
+// Bookmark for the sentence in writeTo (the translation or the selection), or nothing when neither side is in it.
+async function saveFor(source, r) {
+  const [{ writeTo }, { saved = {} }] = await Promise.all([getLangs(), chrome.storage.local.get('saved')]);
+  const item = studyItem({ type: 'translate', source, result: r }, 'translation', writeTo, Date.now());
+  if (!item) return null;
+  const old = saved[item.key] && !saved[item.key].deleted ? saved[item.key] : null;
+  return saveButton({ saved: !!old, label: item.sentence, onToggle: async () => {
+    const { saved: now = {} } = await chrome.storage.local.get('saved');
+    const cur = now[item.key] && !now[item.key].deleted ? now[item.key] : null;
+    if (cur?.card?.reps > 0 && !confirm('Remove from review? Progress is lost.')) return false;
+    const res = await send(cur ? { type: 'removeSaved', key: item.key } : { type: 'saveItem', item });
+    return !!res?.ok;
+  } });
+}
+
+function showResult(r, save) {
   const long = text => text.length > 90;
   const text = selected.text;
   // shortcut: numbered lists also get bullets; read the list's counters if numbers matter.
@@ -148,7 +163,7 @@ function showResult(r) {
     el('div', { class: 'row' },
       el('div', { class: 'grow main' + (plain.trim().split(/\s+/).length > 3 ? ' sentence' : ''), lang: r.to },
         ...(f ? f.blocks.map(b => el('div', { class: b.li ? 'blk li' : 'blk' }, ...b.parts.map(([t, bold]) => bold ? el('b', {}, t) : t))) : [plain])),
-      speakButton(translation, 'Read the translation aloud', r.to), copyButton(translation, 'Copy translation')));
+      speakButton(translation, 'Read the translation aloud', r.to), copyButton(translation, 'Copy translation'), save));
   for (const { pos, terms } of r.dict || []) nodes.push(el('div', { class: 'sub' }, el('span', { class: 'pill' }, pos), terms.join(', ')));
   if (r.note) nodes.push(el('div', { class: 'sub' }, r.note));
   if (r.fallback) {
@@ -177,12 +192,15 @@ async function run() {
   try {
     const { blocks, context, title } = selected;
     // Plain text only goes out; layout and bold are put back from `blocks` when the answer comes.
-    const r = await send({ type: 'translate', text: sourceLines(blocks), context, title, mode: effectiveMode() });
+    const text = sourceLines(blocks);
+    const r = await send({ type: 'translate', text, context, title, mode: effectiveMode() });
     if (id !== seq) return; // stale answer
     if (r.blocked) return show(el('div', { class: 'warn', role: 'alert' },
       r.blocked === 'long' ? 'Text is too long (1000 characters max).' : errorText({ kind: r.blocked })));
     if (r.error) return showFailure(r.error);
-    showResult(r);
+    const save = await saveFor(text, r).catch(() => null);
+    if (id !== seq) return;
+    showResult(r, save);
   } catch (e) {
     if (id === seq) showFailure({ kind: 'other', message: e.message });
   }

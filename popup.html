@@ -9,16 +9,27 @@
   header,.bar,.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
   h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em;color:var(--chat)}
   header .bar{gap:2px}
+  /* ⋯ holds speed, sync and settings; a dot on it keeps sync state visible: blue synced, orange rows waiting */
+  #tools .more > .ib{position:relative}
+  #tools .more > .ib::after{content:'';position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--c,transparent)}
+  #tools.on{--c:var(--chat)}
+  #tools.wait{--c:var(--org)}
+  #tools .ver{padding:6px 8px 2px;margin-top:4px;border-top:1px solid var(--line);color:var(--sub);font-size:11px}
   #review .n{min-width:18px;padding:0 5px;border-radius:999px;background:var(--soft);color:var(--text);font-size:11px;font-weight:600;line-height:18px}
-  header .ib{color:var(--chat)}
-  header .ib:hover{background:var(--ctint);color:var(--chat)}
   /* VI → EN as the logo's two speech bubbles: orange source (tail left), blue target (tail right) */
   .pair{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 6px;border:0;border-radius:6px;background:transparent;white-space:nowrap}
   .pair:hover{background:var(--soft)}
   .pair:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
-  .pair .bub{display:inline-grid;place-items:center;min-width:26px;height:20px;padding:0 5px;border-radius:7px 7px 7px 2px;background:var(--org);color:var(--bg);font:700 11px/1 var(--sans);letter-spacing:.02em}
-  .pair .bub.to{border-radius:7px 7px 2px 7px;background:var(--chat)}
+  .pair .bub{display:inline-grid;place-items:center;min-width:24px;height:18px;padding:0 5px;border-radius:6px 6px 6px 2px;background:var(--org);color:var(--bg);font:700 11px/1 var(--sans);letter-spacing:.02em}
+  .pair .bub.to{border-radius:6px 6px 2px 6px;background:var(--chat)}
   .pair .to-arrow{color:var(--sub);font-size:12px}
+  /* Translate tab: source ▾ ⇄ target ▾ sits on the input; the source picker is the input's title */
+  .langbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin-top:10px}
+  .langbar + .field{margin-top:6px}
+  .langbar select{width:100%;height:32px;padding:0 28px 0 10px;border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);appearance:none;
+    background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center/14px;color:var(--text);font:500 13px var(--sans);text-overflow:ellipsis;cursor:pointer;transition:background-color .15s}
+  .langbar select:hover{background-color:var(--soft)}
+  .langbar select:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent);border-color:var(--ring)}
   .field{position:relative;margin-top:10px}
   textarea::placeholder{color:color-mix(in srgb,var(--sub) 60%,transparent)}
   textarea{display:block;width:100%;min-height:62px;max-height:122px;padding:8px 40px 8px 12px;resize:none;border:1px solid var(--field);border-radius:6px;box-shadow:var(--shadow);background:transparent;color:var(--text);font:14px/1.5 var(--sans)}
@@ -32,17 +43,28 @@
   .result.chat{--c:var(--chat);--ct:var(--ctint)}
   .result.polite{--c:var(--org);--ct:var(--otint)}
   .result.tr{--c:var(--ink);--ct:var(--tint)}
-  /* correction extras (ipa, You wrote, Why, phrases) show only while Details is open */
+  .result .meant{margin:0 0 8px}
+  /* correction extras (IPA, You wrote, Why, phrases) show only while details are open */
   #output:not(.open) .ex{display:none}
-  .ex.ipa{margin-top:4px;font-size:13px}
-  .why{margin-top:12px;font-size:13px}
-  .why h3{margin:12px 0 4px;color:var(--sub);font-size:12px;font-weight:500}
-  .why h3:first-child{margin-top:0}
-  .why p{margin:0}
-  .why .pill{margin:0 6px 6px 0}
+  .ex.ipa{margin-top:4px;color:var(--sub);font:13px/1.5 ui-monospace,Menlo,var(--ipa)}
+  .head .meta{display:flex;align-items:center;gap:8px}
+  #details .btn{gap:6px}
+  #details svg{width:14px;height:14px;transform:rotate(90deg);transition:transform .15s}
+  #details [aria-expanded=true] svg{transform:rotate(-90deg)}
+  /* a correction (it has #why) packs tight: Casual and Polite join into one block, no divider before the meaning */
+  #output:has(#why) .result{margin-top:8px;padding:6px 8px 6px 12px;box-shadow:none}
+  #output:has(#why) .result:has(+ .result){border-bottom:0;border-radius:10px 10px 0 0}
+  #output:has(#why) .result + .result{margin-top:0;border-top-style:dashed;border-radius:0 0 10px 10px}
+  #output:has(#why) .result .head{margin:0;font-size:11px;line-height:16px}
+  #output:has(#why) .result .ib{min-width:28px;height:28px}
+  #output:has(#why) .en{padding-top:0;line-height:1.4}
+  #output:has(#why) .vi{margin-top:0;padding-top:0;border-top:0;font-size:13px}
+  #output:has(#why) .ex.ipa{margin-top:0;font-size:12px}
+  #details{margin-top:2px}
+  #details .btn{height:28px;padding:0 8px;border-color:transparent;box-shadow:none;color:var(--sub)}
+  #details .btn:hover{color:var(--text)}
   #output .good,#saveStatus .good{display:flex;align-items:center;gap:6px;margin-top:12px}
   .good svg{width:14px;height:14px}
-  #details{margin-top:8px}
   #saveStatus .good{font-weight:400}
   #saveNote .ask{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
   #saveNote .ask span{flex:1}
@@ -67,8 +89,6 @@
   .selbar .bar{margin:0;gap:6px}
   #delNote p{margin:0 0 8px}
   .notice{margin-top:10px}
-  #cloud.on{color:var(--chat)}
-  #cloud.wait{color:var(--org)}
   #syncWrap{position:relative;margin-top:10px}
   #syncClose{position:absolute;top:8px;right:8px}
   #more{width:100%}
@@ -88,13 +108,17 @@
 </style>
 <main>
   <header>
-    <span id="modes"></span><h1 id="title" hidden></h1>
-    <div class="bar" style="margin:0"><button type="button" class="pair" id="pair"></button><button type="button" class="ib" id="review" hidden></button><button type="button" class="ib" id="speed" title="Reading speed"></button><button type="button" class="ib" id="cloud" aria-expanded="false" aria-controls="syncWrap"></button><span id="gear"></span></div>
+    <div class="bar" style="margin:0;gap:8px"><span id="modes"></span><h1 id="title" hidden></h1></div>
+    <div class="bar" style="margin:0"><button type="button" class="pair" id="pair"></button><button type="button" class="ib" id="review" hidden></button><span id="tools"></span><span id="gear" hidden></span></div>
   </header>
   <div id="syncWrap" hidden><span id="syncClose"></span><section id="syncPanel" class="panel"></section></div>
   <iframe id="settings" title="Settings" hidden></iframe>
+  <div id="updated" class="good notice" role="status" hidden></div>
   <div id="home" role="tabpanel">
   <div id="nokey" class="warn notice" role="alert" hidden></div>
+  <div id="langbar" class="langbar" hidden>
+    <select id="trFrom" aria-label="Translate from"></select><span id="swap"></span><select id="trTo" aria-label="Translate to"></select>
+  </div>
   <div class="field">
     <textarea id="input" rows="2"></textarea>
     <span id="clear"></span>

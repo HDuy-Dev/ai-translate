@@ -37,9 +37,9 @@ Sign-in uses `chrome.identity.launchWebAuthFlow`, so it works on Chrome, Brave, 
   The popup shows only the 10 latest entries of the open tab; **See all history** opens the popup itself in a tab (`popup.html?full`):
   rewriting still works, and the history is the whole Sheet + the current session, 20 entries per page.
 - Columns of the `History` tab (names always in English, one entry per row):
-  Time, Type (`rewrite`/`translate`/`select`), Source, Source language, Target language, Result, Result meaning, Polite result, Polite meaning.
-  Languages are codes (`vi`, `en`, `zh-CN`…). Rewrites and translations made in the popup are saved; selections on pages are not.
-  `select` rows only remain from older versions (selections used to be saved) and are hidden.
+  Time, Type (`rewrite`/`translate`/`select`), Source, Source language, Target language, Result, Result meaning, Polite result, Polite meaning, Kind (`correction` when the rewrite corrected a sentence already in the target language, else empty), Details (a correction's why, phrases, which version holds the corrected sentence (fixed: chat or polite), IPA and reading as JSON, else empty).
+  Languages are codes (`vi`, `en`, `zh-CN`…). Rewrites, translations made in the popup and selections translated on pages are saved (a selection as a `translate` row).
+  `select` rows only remain from older versions and are hidden.
   Rewrite entries: Source language is "Write in", Result/Polite result are the rewritten sentences, the Meaning columns are the
   meaning in the input language.
   Translate entries (and old `select` rows): Source language is the chosen or detected language, Result is the translation;

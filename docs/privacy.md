@@ -17,11 +17,11 @@ Only when you use a feature, and only to the service that does the work:
 | "In context" is on | The selected text, up to 600 characters around it and the page title (anything that looks like a password, key or card number is masked first) | Google Gemini or Groq, with **your own** API key |
 | You use Translate in the popup | The text you typed and the target language | Google Translate, or Google Gemini or Groq with **your own** API key when "In context" is on |
 | You use Rewrite | The sentence you typed | Google Gemini or Groq, with **your own** API key |
-| You open an AI exercise on the review page | The saved sentence and its meaning | Google Gemini or Groq, with **your own** API key |
+| You start a review with an AI exercise kind | The saved sentences in that session and their meanings, a few per request | Google Gemini or Groq, with **your own** API key |
 | You connect Google (optional) | Your history, saved sentences, review progress and settings, including your API keys | A Google Sheets file in **your own** Google Drive |
 
 These services handle the data under their own privacy policies (Google, Groq, Free Dictionary API).
-Text is never sent while you only browse: nothing leaves the page until you select text, press Translate or Rewrite, or open an AI exercise.
+Text is never sent while you only browse: nothing leaves the page until you select text, press Translate or Rewrite, or start a review with an AI exercise kind.
 
 ## What is stored
 

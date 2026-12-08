@@ -23,8 +23,7 @@
   select{width:100%;height:36px;padding:0 8px 0 38px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);border-radius:8px;box-shadow:var(--shadow);background:var(--t);color:var(--text);font:500 14px var(--sans);cursor:pointer}
   select:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 40%,transparent);border-color:var(--c)}
   select[aria-invalid=true]{border-color:var(--bad)}
-  #swap,.arrow{margin-bottom:2px}
-  .arrow{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;color:var(--sub)}
+  #swap,#trSwap{margin-bottom:2px}
   .panel .status{margin:12px 0 0}
   .status:empty{display:none}
 </style>
@@ -33,7 +32,7 @@
   <p class="sub">Select text on any page to translate it.</p>
   <div class="langs">
     <label>From<span class="pick"><select id="translateFrom" aria-describedby="translateStatus"></select></span></label>
-    <span class="arrow" aria-hidden="true">→</span>
+    <span id="trSwap"></span>
     <label>To<span class="pick to"><select id="translateTo" aria-describedby="translateStatus"></select></span></label>
   </div>
   <p id="translateStatus" class="small status" role="status"></p>
@@ -73,6 +72,7 @@
   <p class="small" style="margin:12px 0 0"><a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Get a free Groq key</a> · <a href="https://console.groq.com/docs/models" target="_blank" rel="noreferrer">Model ids</a></p>
 </section>
 <section class="panel" data-part="sync" id="syncPanel" aria-label="Google sync"></section>
+<p id="version" class="small" style="margin:12px 0 0;text-align:center"></p>
 <script src="lib.js"></script>
 <script src="ui.js"></script>
 <script src="options.js"></script>

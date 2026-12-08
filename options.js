@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 // A success message clears itself after a moment; any newer message cancels that.
 const fade = (status, ok) => { clearTimeout(status.fade); if (ok) status.fade = setTimeout(() => { status.textContent = ''; }, 1000); };
 loadFonts();
+$('version').textContent = `AI Translate v${chrome.runtime.getManifest().version}`;
 
 // options.html#rewrite (or #translate, #key, #sync) shows only that part, as the popup opens it from a button; no hash shows all.
 const showPart = () => {
@@ -99,7 +100,14 @@ function langPair(fromId, toId, statusId) {
   from.onchange = to.onchange = save;
   return save;
 }
-langPair('translateFrom', 'translateTo', 'translateStatus');
+const saveTranslate = langPair('translateFrom', 'translateTo', 'translateStatus');
+// 'Auto-detect' cannot be a target, so the new target is the fallback language instead.
+$('trSwap').append(iconButton('swap', 'Swap languages', () => {
+  const from = $('translateFrom').value, to = $('translateTo').value;
+  $('translateFrom').value = to;
+  $('translateTo').value = from === 'auto' ? backLang({ translateFrom: from, translateTo: to }, navigator.language) : from;
+  saveTranslate();
+}));
 const saveWrite = langPair('writeFrom', 'writeTo', 'writeStatus');
 $('swap').append(iconButton('swap', 'Swap languages', () => {
   [$('writeFrom').value, $('writeTo').value] = [$('writeTo').value, $('writeFrom').value];

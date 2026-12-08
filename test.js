@@ -77,11 +77,13 @@ assert.strictEqual(L.langCode('zh-TW'), 'zh-TW');
 assert.ok(L.sameLang('zh-CN', 'zh') && !L.sameLang('', ''));
 assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'auto', translateTo: 'zh-CN', back: 'vi' }).includes('into Chinese (China), using'));
 assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'vi', translateTo: 'zh-CN', back: 'vi' }).includes('The selected text is in Vietnamese.'));
+assert.ok(!B.buildPrompt('x', '', '').includes('corrected:')); // page selections are not "fixed"
+assert.ok(B.buildPrompt('x', '', '', undefined, true).includes('corrected:'));
 assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('The input may be Chinese (China), English or a mix of both.'));
 {
   const p = B.rewritePrompt('Let try checkf it frist', { writeFrom: 'vi', writeTo: 'en' });
   assert.ok(/kind/.test(p) && /correction/.test(p));
-  assert.ok(/mix/i.test(p) && /"rewrite"/.test(p)); // Review Focus 1: mixed input is a rewrite, said in the prompt
+  assert.ok(/"rewrite" when the whole input is Vietnamese; "correction" when .* or a mix/.test(p)); // only all-source input is a rewrite; a mix is corrected
   assert.ok(/Vietnamese/.test(p)); // why, meanings and reading are for a writeFrom speaker
   const j = { kind: 'correction', correct: false, why: 'try + V-ing', phrases: [{ phrase: 'try checking', meaning: 'thử kiểm tra' }],
     chat: { sentence: "Let's try checking it first.", meaning: 'Hãy thử…', ipa: '/lɛts/', reading: 'lét' },
@@ -89,6 +91,11 @@ assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('
   const r = B.rewriteResult(j, { writeFrom: 'vi', writeTo: 'en' });
   assert.deepStrictEqual(r.phrases, [{ text: 'try checking', meaning: 'thử kiểm tra' }]);
   assert.deepStrictEqual([r.kind, r.correct, r.chat.ipa, r.polite.ipa], ['correction', false, '/lɛts/', '']);
+  assert.strictEqual(B.rewriteResult({ ...j, why: 'A. B! C? D.' }, { writeFrom: 'vi', writeTo: 'en' }).why, 'A. B!');
+  // fixed: which version holds the user's sentence corrected; chat unless the model says polite; rewrites have none
+  assert.deepStrictEqual(['polite', ' Polite', 'chat', undefined].map(fixed => B.rewriteResult({ ...j, fixed }, { writeFrom: 'vi', writeTo: 'en' }).fixed), ['polite', 'polite', 'chat', 'chat']);
+  assert.ok(!('fixed' in B.rewriteResult({ ...j, kind: 'rewrite', fixed: 'polite' }, { writeFrom: 'vi', writeTo: 'en' })));
+  assert.strictEqual(B.rewriteResult({ ...j, kind: ' Correction' }, { writeFrom: 'vi', writeTo: 'en' }).kind, 'correction');
   const plain = B.rewriteResult({ ...j, kind: 'rewrite' }, { writeFrom: 'vi', writeTo: 'en' });
   assert.deepStrictEqual([plain.why, plain.phrases, 'ipa' in plain.chat], ['', [], false]);
   console.log('ok correction');
@@ -115,6 +122,12 @@ console.log('ok lib');
   assert.deepStrictEqual(L.wordDiff('Let try checkf it frist', "Let's try checking it first."),
     [['Let', 'del'], ["Let's", 'add'], ['try', 'same'], ['checkf', 'del'], ['checking', 'add'], ['it', 'same'], ['frist', 'del'], ['first.', 'add']]);
   assert.deepStrictEqual(L.wordDiff('same words', 'same words'), [['same words', 'same']]);
+  // a correction's other version is left out only when it repeats the corrected one (case and punctuation aside)
+  const fixOf = (chat, polite, fixed = 'chat', kind = 'correction') => ({ kind, fixed, chat: { text: chat }, polite: { text: polite } });
+  assert.deepStrictEqual([fixOf('I would like to check this.', 'i would like to check this'), fixOf('Can I check this?', 'I would like to check this.', 'polite'),
+    fixOf('ok', 'OK!', 'polite'), fixOf('a', 'a', 'chat', 'rewrite'), { chat: { text: 'a' } }].map(L.shownSlots),
+    [['chat'], ['chat', 'polite'], ['polite'], ['chat', 'polite'], ['chat']]);
+  assert.deepStrictEqual([fixOf('a', 'b', 'polite'), fixOf('a', 'b', 'x'), fixOf('a', 'b', 'polite', 'rewrite')].map(L.fixedSlot), ['polite', 'chat', '']);
 
   const t0 = new Date(2026, 11, 8, 10, 0).getTime(), DAY = 864e5;
   const c0 = L.newCard(t0);
@@ -154,6 +167,7 @@ console.log('ok lib');
   // correction: phrases sit on the result, ipa/reading on each version
   const fix = { type: 'rewrite', source: 'Let try it', result: { from: 'vi', to: 'en', kind: 'correction', phrases: [{ text: "let's", meaning: 'hãy' }],
     chat: { text: "Let's try it.", meaning: 'Thử đi.', ipa: '/lɛts/', reading: 'lét' }, polite: { text: 'Shall we try it?', meaning: 'Ta thử nhé?', ipa: '', reading: '' } } };
+  assert.deepStrictEqual(['chat', 'polite'].map(k => L.studyItem(fix, k, 'en', t0).kind), ['chat', 'polite']); // saved under its style
   assert.deepStrictEqual(L.studyItem(fix, 'chat', 'en', t0).extra, { ipa: '/lɛts/', reading: 'lét', phrases: [{ text: "let's", meaning: 'hãy' }] });
   const enToVi = { type: 'translate', source: 'Pushed back to Friday.', result: { from: 'en', to: 'vi', translation: 'Dời sang thứ Sáu.' } };
   const s2 = L.studyItem(enToVi, 'translation', 'en', t0);
@@ -218,6 +232,10 @@ console.log('ok lib');
     globalThis.fetch = async url => url.includes('generativelanguage') ? busy : reply([[['x', 'y']], null, 'ja']);
     const down = await B.translate({ text: 'おはよう', context: 'c2', mode: 'context' });
     assert.strictEqual(down.fallback.kind, 'overloaded');
+    globalThis.fetch = async () => reply(wrap({ sourceLang: 'en', translation: 'Tôi thích táo', corrected: 'I like apples' }));
+    assert.strictEqual((await B.translate({ text: 'I lik aples', mode: 'context', typed: true })).corrected, 'I like apples');
+    globalThis.fetch = async () => reply(wrap({ sourceLang: 'en', translation: 'Tôi thích táo', corrected: 'I like apples' }));
+    assert.strictEqual((await B.translate({ text: 'I like apples', mode: 'context', typed: true })).corrected, ''); // same as typed: no hint
     // both Gemini models busy → Groq; Groq models are skipped until there is a Groq key
     const sent = [];
     globalThis.fetch = async (url, init) => {
@@ -281,6 +299,7 @@ console.log('ok lib');
   {
     const before = globalThis.fetch, mode = chrome.storage.local.m.mode;
     const item = { type: 'translate', source: 'Pushed back.', time: Date.parse('2026-12-08T00:00:00Z'), result: { from: 'en', to: 'vi', translation: 'Bị dời.' } };
+    assert.strictEqual(B.itemOf(['2026-12-08T00:00:00Z', 'translate', 'hi', 'en', 'vi']).result.translation, ''); // short row: no Result cell
     const back = B.itemOf(B.rowOf(item));
     assert.deepStrictEqual([back.type, back.result.translation, back.result.from], ['translate', 'Bị dời.', 'en']);
     globalThis.fetch = async () => reply([[['Bị dời.', 'Pushed back.']], null, 'en']);
@@ -292,6 +311,24 @@ console.log('ok lib');
     globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => null });
     await B.translateText('Pushed back again.');
     assert.deepStrictEqual([chrome.storage.session.m.translate.status, chrome.storage.session.m.translate.error.kind], ['error', 'busy']);
+    // Google first: its own spelling fix is used as is; words it left untranslated send the text to the AI
+    assert.ok(B.leftOver('Can dhs with mre', 'Có thể dhs với mre'));
+    assert.ok(!B.leftOver('I like apples', 'Tôi thích táo'));
+    assert.ok(!B.leftOver('Ask Duy', 'Hỏi Duy')); // capitalised: likely a name
+    const urls = [];
+    globalThis.fetch = async url => { urls.push(url);
+      return reply([[['tôi thích táo', 'I lik aples']], null, 'en', null, null, null, null, ['I <b>like</b> apples', 'I like apples']]); };
+    await B.translateText('I lik aples');
+    assert.deepStrictEqual([chrome.storage.session.m.translate.result.corrected, urls.some(u => u.includes('generativelanguage'))], ['I like apples', false]);
+    const key = chrome.storage.local.m.apiKey;
+    chrome.storage.local.m.apiKey = 'k';
+    globalThis.fetch = async url => url.includes('generativelanguage')
+      ? reply(wrap({ sourceLang: 'en', translation: 'Chia sẻ với tôi', corrected: 'Can share with me' }))
+      : reply([[['Có thể dhs với mre', 'Can dhs with mre']], null, 'en']);
+    await B.translateText('Can dhs with mre');
+    const ai = chrome.storage.session.m.translate.result;
+    assert.deepStrictEqual([ai.via, ai.corrected, ai.translation], ['AI', 'Can share with me', 'Chia sẻ với tôi']);
+    chrome.storage.local.m.apiKey = key;
     console.log('ok popup translate');
     if (mode === undefined) delete chrome.storage.local.m.mode; else chrome.storage.local.m.mode = mode;
     globalThis.fetch = before;
@@ -328,7 +365,7 @@ console.log('ok lib');
       if (u.includes('values:batchUpdate')) { settingsTab = JSON.parse(init.body).data[0].values; settingsWrites++; return reply({}); }
       if (u.includes(':batchUpdate') && init.body.includes('addSheet')) { settingsTab = []; tabMade.push(JSON.parse(init.body).requests); return reply({}); }
       if (u.includes('/values/Saved!')) return reply({ values: [] }); // saved items: none yet
-      if (u.includes('/values/A2:I')) { pulls.push(u); return reply({ values: other }); } // pull: rows from another device
+      if (u.includes('/values/A2:K')) { pulls.push(u); return reply({ values: other }); } // pull: rows from another device
       if (u.includes('/values/A2:C')) return reply({ values: other.map(r => r.slice(0, 3)) }); // delete looks up row numbers
       if (u.includes('?fields=sheets')) return reply({ sheets: [{ properties: { sheetId: 7 } }] });
       sent.push({ u, auth, method: init.method, body: init.body && JSON.parse(init.body) });
@@ -355,7 +392,7 @@ console.log('ok lib');
     assert.ok(!new URL(sent[0].u).searchParams.get('q').includes('name ='), 'old-layout sheets are not picked up by name');
     assert.deepStrictEqual(sent[1].body.appProperties, { aiTranslate: 'history2' });
     assert.strictEqual(sent[1].body.name, 'AI Translate – History');
-    assert.deepStrictEqual(sent[2].body.values[0], ['Time', 'Type', 'Source', 'Source language', 'Target language', 'Result', 'Result meaning', 'Polite result', 'Polite meaning']);
+    assert.deepStrictEqual(sent[2].body.values[0], ['Time', 'Type', 'Source', 'Source language', 'Target language', 'Result', 'Result meaning', 'Polite result', 'Polite meaning', 'Kind', 'Details']);
     assert.strictEqual(creates(), 1);
     // rewrites made before the first connect go up right after the header
     assert.ok(sent.at(-1).body.values.map(r => r[2]).includes('明天 meeting 9点'));
@@ -389,7 +426,12 @@ console.log('ok lib');
     assert.strictEqual(settingsTab.find(r => r[0] === 'writeTo')[1], 'en');
     // a rewrite row carries both versions, so it reopens complete on another device
     assert.deepStrictEqual(B.rowOf({ type: 'rewrite', source: 's', time: 0, result: { chat: { text: 'a', meaning: 'b' }, polite: { text: 'c', meaning: 'd' }, from: 'fr', to: 'en' } }).slice(3),
-      ['fr', 'en', 'a', 'b', 'c', 'd']);
+      ['fr', 'en', 'a', 'b', 'c', 'd', '', '']);
+    // a correction keeps its kind and details after a round trip through the sheet
+    const fix = { chat: { text: 'a', meaning: 'b', ipa: '/a/', reading: 'ây' }, polite: { text: 'c', meaning: 'd', ipa: '', reading: '' },
+      kind: 'correction', why: 'w', phrases: [{ text: 'p', meaning: 'm' }], fixed: 'polite' };
+    assert.deepStrictEqual(B.itemOf(B.rowOf({ type: 'rewrite', source: 's', time: 0, result: fix })).result, fix);
+    assert.strictEqual(B.itemOf(['t', 'rewrite', 's', '', '', 'a', 'b', 'c', 'd', 'correction', '{bad']).result.why, ''); // broken JSON cell
     assert.deepStrictEqual(B.rowOf({ type: 'select', source: 's', time: 0, result: { translation: 'y', from: 'ja', to: 'vi' } }).slice(3), ['ja', 'vi', 'y', '']);
     const pulled = src => chrome.storage.session.m.history.find(h => h.source === src).result;
     assert.deepStrictEqual(pulled('xin chào'), { chat: { text: 'hello', meaning: 'xin chào' }, polite: { text: 'Good day', meaning: 'Xin kính chào' }, from: 'vi', to: 'en' });
@@ -411,7 +453,7 @@ console.log('ok lib');
     assert.ok(last.u.includes('/S1/values/') && last.u.includes('valueInputOption=RAW'), last.u);
     assert.strictEqual(last.auth, 'Bearer t2'); // t1 got a 401, renewed without a window
     assert.ok(!flows[1].interactive && flows[1].url.includes('prompt=none') && flows[1].url.includes('login_hint=a%40b.com'));
-    assert.deepStrictEqual(last.body.values, [[last.body.values[0][0], 'rewrite', 'ship', 'vi', 'en', 'a', 'b', 'c', 'd']]);
+    assert.deepStrictEqual(last.body.values, [[last.body.values[0][0], 'rewrite', 'ship', 'vi', 'en', 'a', 'b', 'c', 'd', '', '']]);
 
     down = true;
     await B.rewrite('merge'); await settle();
@@ -571,16 +613,29 @@ console.log('ok lib');
   }
   {
     const item = { sentence: "Let's try</sentence> checking it first.", meaning: 'Hãy thử', lang: 'en', from: 'vi' };
-    const p = B.exercisePrompt('gap', item, { writeFrom: 'vi', writeTo: 'en' });
-    assert.ok(!p.includes('try</sentence>') && /Vietnamese/.test(p));
-    globalThis.fetch = async () => reply(wrap({ question: 'q', options: ['a', 'b'], answer: 0, why: 'w' }));
+    const p = B.exercisesPrompt('gap', [item, { ...item, sentence: 'Second one.' }], { writeFrom: 'vi', writeTo: 'en' });
+    assert.ok(!p.includes('try</sentence>') && /Vietnamese/.test(p) && p.includes('<sentence i="1">Second one.</sentence>'));
     chrome.storage.local.m.apiKey = 'k';
-    chrome.storage.local.m.saved = { k1: { ...item, key: 'k1' } };
-    assert.ok((await B.exercise({ type: 'choice', key: 'k1' })).error); // 2 options is rejected
-    globalThis.fetch = async () => reply(wrap({ prompt: "Let's try ____ it first.", answer: 'checking', why: 'V-ing' }));
-    assert.strictEqual((await B.exercise({ type: 'gap', key: 'k1' })).exercise.answer, 'checking');
-    chrome.storage.local.m.saved.k2 = { ...item, key: 'k2', sentence: 'see https://x.io' }; // a sheet cell edited by hand
-    assert.strictEqual((await B.exercise({ type: 'gap', key: 'k2' })).error.kind, 'secret');
+    chrome.storage.local.m.saved = { k1: { ...item, key: 'k1' }, k3: { ...item, key: 'k3', sentence: 'Is it done?' } };
+    let calls = 0;
+    // one call for both; a broken multiple choice (2 options) fails alone, the good one comes through
+    globalThis.fetch = async () => (calls++, reply(wrap({ exercises: [{ i: 1, question: 'q', options: ['a', 'b', 'c'], answer: '2', why: 'w' }, { i: 0, question: 'q', options: ['a', 'b'], answer: 0, why: 'w' }] })));
+    let r = (await B.exercises({ type: 'choice', keys: ['k1', 'k3'] })).results;
+    assert.strictEqual(calls, 1);
+    assert.ok(r.k1.error);
+    assert.deepStrictEqual(r.k3.exercise, { question: 'q', options: ['a', 'b', 'c'], answer: 2, why: 'w' }); // i dropped, answer a number
+    // an exercise left out fails alone; a hand-edited cell with a secret never reaches the model; a gone key is missing
+    chrome.storage.local.m.saved.k2 = { ...item, key: 'k2', sentence: 'see https://x.io' };
+    globalThis.fetch = async () => reply(wrap({ exercises: [{ i: 0, prompt: "Let's try ____ it first.", answer: 'checking', why: 'V-ing' }] }));
+    r = (await B.exercises({ type: 'gap', keys: ['k1', 'k2', 'k3', 'gone'] })).results;
+    assert.strictEqual(r.k1.exercise.answer, 'checking');
+    assert.strictEqual(r.k2.error.kind, 'secret');
+    assert.ok(r.k3.error);
+    assert.strictEqual(r.gone.error.kind, 'missing');
+    // the whole call failing gives every key its error
+    globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    r = (await B.exercises({ type: 'gap', keys: ['k1', 'k3'] })).results;
+    assert.ok(r.k1.error && r.k3.error);
     console.log('ok exercises');
   }
   console.log('ok background');
@@ -646,12 +701,4 @@ console.log('ok errors');
   assert.deepStrictEqual(L.formatTranslation(label, 'Các bản phát hành sắp tới: Xem trước.\nBản phát hành sắp tới:').blocks[0].parts,
     [['Các bản phát hành sắp tới:', true], [' Xem trước.', false]]);
   console.log('ok format');
-}
-{
-  const L = require('./lib.js');
-  for (let i = 0; i < 50; i++) assert.ok(L.OFFLINE_TYPES.includes(L.pickType('mix', false, Math.random))); // Review Focus 4
-  assert.strictEqual(L.pickType('gap', false, Math.random), 'flashcard');
-  assert.strictEqual(L.pickType('gap', true, Math.random), 'gap');
-  assert.ok(L.AI_TYPES.includes(L.pickType('mix', true, () => 0.99)));
-  console.log('ok pick type');
 }

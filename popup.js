@@ -64,6 +64,10 @@ function drawLangs() {
     el('span', { class: 'bub to' }, short(to)));
   $('pair').title = `Languages: ${nameOf(from)} to ${nameOf(to)}. Open settings`;
   $('pair').setAttribute('aria-label', $('pair').title);
+  $('pair').hidden = tab === 'translate'; // the translate tab has its own language bar
+  $('langbar').hidden = tab !== 'translate';
+  $('trFrom').value = langs.translateFrom;
+  $('trTo').value = langs.translateTo;
   drawReview();
   drawControls();
 }
@@ -98,10 +102,8 @@ function openSettings(open = $('settings').hidden, part = '') {
   $('title').textContent = PART_TITLES[part];
   $('title').hidden = !open; // the title stands in for the mode switch while settings are open
   modes.hidden = open;
-  const gear = $('gear').firstChild; // becomes the close button while settings are open
-  gear.replaceChildren(icon(open ? 'x' : 'settings'));
-  gear.title = open ? 'Close settings' : 'Settings';
-  gear.setAttribute('aria-label', gear.title);
+  $('gear').hidden = !open; // while settings are open, a close button stands in for the ⋯ menu
+  $('tools').hidden = open;
   if (!open) input.focus();
 }
 const settingsButton = () => el('button', { type: 'button', class: 'link', onclick: () => openSettings(true, 'key') }, 'Add API key');
@@ -116,7 +118,17 @@ const clearButton = iconButton('x', 'Clear and start over', async () => {
   input.focus();
 });
 $('clear').append(clearButton);
-$('gear').append(iconButton('settings', 'Settings', () => openSettings())); // all settings; while any are open it is the close button
+$('gear').append(iconButton('x', 'Close settings', () => { openSettings(false); toolsButton.focus(); }));
+// Rarely used header controls live in one ⋯ menu; their labels are redrawn as state changes.
+const tools = menuButton('More', [
+  { label: '', icon: 'volume', keepOpen: true, onSelect: () => { rate = rate === 1 ? 0.75 : 1; chrome.storage.local.set({ rate }); drawSpeed(); } },
+  { label: '', icon: 'cloudOff', onSelect: () => toggleSync() },
+  { label: 'Settings', icon: 'settings', onSelect: () => openSettings(true) },
+]);
+const toolsButton = tools.querySelector('.ib');
+const [speedItem, syncItem] = tools.querySelectorAll('[role=menuitem]');
+tools.querySelector('.menu').append(el('div', { class: 'ver' }, `Version ${chrome.runtime.getManifest().version}`));
+$('tools').append(tools);
 
 // #saveNote: the remove ask and save errors; #saveStatus (an empty live region in the page): the first-save note.
 let answer; // resolves the open remove ask, if any
@@ -173,12 +185,13 @@ function cardSave(entry, kind) {
   return item && saveButton({ saved: !!live(item.key), label: item.sentence, onToggle: () => toggleSave(item) });
 }
 
-function card(kind, cls, title, level, version, sentence = version.text) {
+// note: shown before the level pill (a correction's "Already polite").
+function card(kind, cls, title, level, version, sentence = version.text, note = null) {
   const r = state.result, text = () => version.text;
   const entry = { type: 'rewrite', source: state.input, result: r };
   const ipa = [version.ipa, version.reading].filter(Boolean).join(' · ');
   return el('section', { class: 'result ' + cls, 'data-key': kind },
-    el('div', { class: 'head' }, el('span', {}, title), el('span', { class: 'pill' }, level)),
+    el('div', { class: 'head' }, el('span', {}, title), el('span', { class: 'meta' }, note, el('span', { class: 'pill' }, level))),
     el('div', { class: 'row' },
       el('div', { class: 'grow en', lang: r.to }, sentence),
       speakButton(text, 'Read aloud: ' + title, r.to), copyButton(text, 'Copy: ' + title), cardSave(entry, kind)),
@@ -186,32 +199,30 @@ function card(kind, cls, title, level, version, sentence = version.text) {
     el('div', { class: 'sub vi', lang: r.from }, version.meaning));
 }
 
-// Rewrite: Chat and Polite; a correction (missing kind = older entries = rewrite) adds a diff, Details and an "already correct" pill.
+// Rewrite: Chat and Polite. A correction (missing kind = older entries = rewrite) keeps both cards: the user's sentence,
+// corrected and highlighted, sits in the card of its own style and the AI writes the other; Show details adds IPA,
+// You wrote, Why and Phrases to remember.
 function rewriteCards() {
-  const r = state.result, correction = r.kind === 'correction';
-  const diff = wordDiff(state.input, r.chat.text);
+  const r = state.result, correction = r.kind === 'correction', fix = fixedSlot(r), shown = shownSlots(r);
+  // the other card left out because it only repeated the corrected one: say so, or it looks missing
+  const note = correction && shown.length < 2 && el('span', { class: 'polite-ok' }, icon('check'), toneNote(r));
   const out = [
     correction && r.correct === true && el('p', { class: 'good' }, icon('check'), 'Your sentence is already correct'),
-    card('chat', 'chat', correction ? 'Corrected' : 'Chat · Slack/Teams', 'A1', r.chat,
-      correction ? diffView(diff.filter(([, k]) => k !== 'del')) : undefined),
-    r.polite && card('polite', 'polite', 'Polite · Email/Formal', 'A2/B1', r.polite),
+    ...[['chat', 'Chat · Slack/Teams', 'A1'], ['polite', 'Polite · Email/Formal', 'A2/B1']].filter(([k]) => shown.includes(k))
+      .map(([k, title, level]) => k === fix ? card(k, k, title, level, r[k], fixedText(state.input, r[k].text), note) : card(k, k, title, level, r[k])),
   ];
   if (!correction) return out.filter(Boolean);
   const open = detailsFor === state.requestId;
+  const label = on => [on ? 'Hide details' : 'Show details', icon('chevron')];
   const button = el('button', { type: 'button', class: 'btn s', 'aria-expanded': open, 'aria-controls': 'why', onclick: () => {
     const on = $('output').classList.toggle('open');
     detailsFor = on ? state.requestId : 0;
     button.setAttribute('aria-expanded', on);
+    button.replaceChildren(...label(on));
     if (on) $('why').scrollIntoView({ block: 'nearest' });
-  } }, 'Details');
-  const phrases = r.phrases || [];
+  } }, ...label(open));
   return [...out.filter(Boolean), el('div', { id: 'details', 'data-key': 'details' }, button),
-    el('section', { id: 'why', class: 'ex why' },
-      el('h3', {}, 'You wrote'), el('p', { lang: r.to }, diffView(diff.filter(([, k]) => k !== 'add'))),
-      r.why && el('h3', {}, 'Why'), r.why && el('p', { lang: r.from }, r.why),
-      phrases.length > 0 && el('h3', {}, 'Phrases to remember'),
-      phrases.length > 0 && el('div', {}, ...phrases.map(p => el('span', { class: 'pill' }, el('span', { lang: r.to }, p.text),
-        p.meaning && el('span', { class: 'sub', lang: r.from }, ' · ' + p.meaning)))))];
+    fixDetails(state.input, r, { id: 'why', class: 'ex' })];
 }
 
 // Translate: one neutral card named after the target language.
@@ -219,6 +230,9 @@ function translateCard() {
   const r = state.result, text = () => r.translation, title = langName(r.to);
   return el('section', { class: 'result tr', 'data-key': 'translation' },
     el('div', { class: 'head' }, el('span', {}, title)),
+    r.corrected && el('p', { class: 'sub meant' }, 'Did you mean: ', el('b', { lang: r.from }, r.corrected)),
+    r.fallback && el('p', { class: 'sub meant', role: 'alert' }, 'Translated by Google, not AI. ' + errorText(r.fallback) + ' ',
+      ['nokey', 'badkey'].includes(r.fallback.kind) && settingsButton()),
     el('div', { class: 'row' },
       el('div', { class: 'grow en', lang: r.to }, r.translation),
       speakButton(text, 'Read aloud: ' + title, r.to), copyButton(text, 'Copy: ' + title),
@@ -240,6 +254,9 @@ function drawControls() {
   const [f, t] = [langs.writeFrom, langs.writeTo].map(c => langName(c));
   $('hint').textContent = input.value ? 'Enter to send · Shift+Enter new line'
     : tab === 'rewrite' ? `Type in ${f}, ${t} or a mix` : 'Type or paste text to translate';
+  // 'Auto' names what the last translation of this very text detected.
+  const r = tab === 'translate' && state?.status === 'done' && state.input === input.value.trim() ? state.result : null;
+  $('trFrom').options[0].textContent = r?.detected && r.from ? `${langName(r.from)} · detected` : 'Detect language';
   $('count').hidden = length < 400;
   $('count').textContent = `${length}/${max}${over ? ' · Too long' : ''}`;
   $('count').classList.toggle('over', over);
@@ -358,7 +375,6 @@ const PAGE = FULL ? 20 : 10;
 let sheetItems = []; // full mode: every sheet row, merged with the live session history when drawn
 let page = 0;
 document.body.classList.toggle('full', FULL);
-$('more').hidden = FULL;
 $('more').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?full') });
 
 let sheetLoading = 0; // session.sheetLoading: start time of a sheet read in the background, 0 when none
@@ -376,6 +392,7 @@ function drawRows() {
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   page = Math.min(page, pages - 1);
   $('pager').hidden = !FULL || pages < 2;
+  $('more').hidden = FULL || !list.length;
   $('pageNo').textContent = `Page ${page + 1} / ${pages}`;
   $('prev').disabled = page === 0;
   $('next').disabled = page === pages - 1;
@@ -391,10 +408,7 @@ function drawRows() {
         .map(kind => studyItem(item, kind, langs.writeTo, Date.now())).filter(Boolean);
       const row = historyRow(item, selecting
         ? { pick: { checked: selected.has(key), onCheck: on => { on ? selected.add(key) : selected.delete(key); drawTools(); } } }
-        : { onDelete: () => remove([key]), saved: studies.some(s => live(s.key)), onSave: studies.length ? () => {
-          row.querySelector('[aria-haspopup]').focus(); // the menu closed; the redraw on the saved change keeps focus here
-          toggleSave(...studies);
-        } : null });
+        : { onDelete: () => remove([key]), saved: studies.some(s => live(s.key)), onSave: studies.length ? () => toggleSave(...studies) : null });
       row.dataset.key = key;
       if (unfolded.has(key)) row.querySelector('.open').click();
       return row;
@@ -415,27 +429,24 @@ async function loadSheet() {
 }
 
 function drawSpeed() {
-  $('speed').replaceChildren(icon('volume'), rate + 'x');
-  $('speed').setAttribute('aria-label', `Reading speed ${rate}x`);
+  speedItem.replaceChildren(icon('volume'), `Reading speed: ${rate}x`);
 }
 
-// Cloud button in the header: blue = history syncs to the user's Google Sheet, grey = not connected, orange = rows waiting.
+// Sync state shows as a dot on ⋯ (blue = history syncs to the user's Google Sheet, orange = rows waiting) and in the menu item.
 mountSync($('syncPanel'), (sheet, waiting) => {
   const label = waiting ? `${waiting} entries not synced` : sheet ? 'Synced with Google' : 'Not synced';
-  $('cloud').className = 'ib' + (waiting ? ' wait' : sheet ? ' on' : '');
-  $('cloud').replaceChildren(icon(sheet ? 'cloud' : 'cloudOff'));
-  $('cloud').title = label;
-  $('cloud').setAttribute('aria-label', label);
+  $('tools').className = waiting ? 'wait' : sheet ? 'on' : '';
+  syncItem.replaceChildren(icon(sheet ? 'cloud' : 'cloudOff'), `Sync: ${label}`);
+  toolsButton.setAttribute('aria-label', `More: ${label}`);
+  toolsButton.title = 'More';
 });
 function toggleSync(open = $('syncWrap').hidden) {
   $('syncWrap').hidden = !open;
-  $('cloud').setAttribute('aria-expanded', open);
 }
-$('cloud').onclick = () => toggleSync();
-$('syncClose').append(iconButton('x', 'Close sync', () => { toggleSync(false); $('cloud').focus(); }));
+$('syncClose').append(iconButton('x', 'Close sync', () => { toggleSync(false); toolsButton.focus(); }));
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!$('syncWrap').hidden) { toggleSync(false); $('cloud').focus(); }
+  if (!$('syncWrap').hidden) { toggleSync(false); toolsButton.focus(); }
   else if (!$('settings').hidden) { e.preventDefault(); openSettings(false); } // keep the popup open
 });
 
@@ -445,13 +456,31 @@ async function drawKeyNotice() {
   $('nokey').replaceChildren(errorText({ kind: 'nokey' }) + ' ', settingsButton());
 }
 
-$('speed').onclick = () => {
-  rate = rate === 1 ? 0.75 : 1;
-  chrome.storage.local.set({ rate });
-  drawSpeed();
-};
 $('go').onclick = submit;
 $('pair').onclick = () => openSettings(true, T().part);
+// Swap the translate languages; a shown translation becomes the new input and is translated back.
+// 'Auto' has nothing to swap to, so it takes the language the last result was in (or the fallback one).
+const swapButton = iconButton('swap', 'Swap languages', async () => {
+  const r = state?.status === 'done' && tab === 'translate' ? state.result : null;
+  const from = r?.from || (langs.translateFrom === 'auto' ? backLang(langs, navigator.language) : langs.translateFrom);
+  await chrome.storage.local.set({ translateFrom: r?.to || langs.translateTo, translateTo: from });
+  if (!r) return;
+  input.value = r.translation;
+  input.oninput();
+  submit();
+});
+$('swap').replaceWith(swapButton);
+$('trFrom').append(el('option', { value: 'auto' }, 'Detect language'), ...LANGS.map(([c]) => el('option', { value: c }, langName(c))));
+$('trTo').append(...LANGS.map(([c]) => el('option', { value: c }, langName(c))));
+// Picking a language applies at once; picking the other side's language swaps the two, as nothing translates into itself.
+const pickLang = async (key, other, value) => {
+  const shown = state?.status === 'done' && state.input === input.value.trim();
+  const old = langs[key] === 'auto' ? backLang(langs, navigator.language) : langs[key];
+  await chrome.storage.local.set({ [key]: value, ...(sameLang(value, langs[other]) && { [other]: old }) });
+  if (shown) submit();
+};
+$('trFrom').onchange = e => pickLang('translateFrom', 'translateTo', e.target.value);
+$('trTo').onchange = e => pickLang('translateTo', 'translateFrom', e.target.value);
 // Enter sends, Shift+Enter breaks the line; isComposing keeps Vietnamese IME input safe.
 input.onkeydown = e => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$('go').disabled) submit(); }
@@ -489,7 +518,13 @@ chrome.storage.onChanged.addListener((changes, area) => {
   loadFonts();
   const stored = await session.get(['draft', 'translateDraft', 'rewrite', 'translate', 'history', 'sheetLoading']);
   sheetLoading = stored.sheetLoading || 0;
-  const local = await chrome.storage.local.get(['rate', 'popupTab', 'saved']);
+  const local = await chrome.storage.local.get(['rate', 'popupTab', 'saved', 'updatedTo']);
+  if (local.updatedTo) { // shown once, on the first open after an update
+    $('updated').textContent = `Updated to v${local.updatedTo}`;
+    $('updated').hidden = false;
+    chrome.storage.local.remove('updatedTo');
+    chrome.action.setBadgeText({ text: '' });
+  }
   ({ rate = 1, saved = {} } = local);
   if (TABS[local.popupTab]) tab = local.popupTab;
   modes.select(tab);
