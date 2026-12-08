@@ -7,19 +7,48 @@ const sheet = el('link', { rel: 'stylesheet' });
 const style = el('style');
 style.textContent = `:where(.card){background:Canvas;color:CanvasText;border:1px solid;border-radius:12px;font:14px/1.5 system-ui}
 .card{position:absolute;z-index:2147483647;display:flex;flex-direction:column;
-  width:min(320px,calc(100vw - 16px));max-height:min(420px,80vh);box-shadow:0 8px 24px rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.12)}
+  width:min(320px,calc(100vw - 16px));max-height:min(420px,80vh);box-shadow:var(--shadow-lg)}
 .body{overflow:auto;padding:12px 14px 10px;min-height:0}
-.foot{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 4px 14px;border-top:1px solid var(--line)}
-.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}`;
+.foot{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 4px 14px;border-top:1px solid var(--line)}
+.head{display:flex;align-items:center;gap:6px;padding:0 14px 10px}
+.langbtn{display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:2px 4px 2px 0;border:0;border-radius:4px;background:none;color:var(--sub);font-size:11px;font-weight:400}
+.langbtn:hover{color:var(--text)}
+.langbtn svg{width:12px;height:12px;transform:rotate(90deg);transition:transform .15s}
+.langbtn[aria-expanded=true] svg{transform:rotate(-90deg)}
+.lang,.key input{flex:1;min-width:0;height:28px;padding:0 6px;border:1px solid var(--field);border-radius:6px;background:var(--bg);color:var(--text);font:12px var(--sans)}
+.lang:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent);border-color:var(--ring)}
+.key{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.key .row{gap:6px}
+.key a{color:inherit;font-size:12px}
+.lang[aria-invalid=true],.key input[aria-invalid=true]{border-color:var(--bad)}
+.key .err{color:var(--bad)}
+.main{font-size:15px;margin-top:4px}
+.main.sentence{font-size:14px}`;
 const body = el('div', { class: 'body' });
-const toggle = el('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': 'false' }, '✨ Theo ngữ cảnh', el('span', { class: 'tr' }));
-const gear = iconButton('settings', 'Cài đặt', () => send({ type: 'openOptions' }).catch(showFailure));
-const box = el('div', { class: 'card', role: 'dialog', 'aria-label': 'Bản dịch' }, body, el('div', { class: 'foot' }, toggle, gear));
+const toggle = el('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': 'false' }, '✨ In context', el('span', { class: 'tr' }));
+const gear = iconButton('settings', 'Settings', () => send({ type: 'openOptions' }).catch(showFailure));
+// Reading speed, shared with the popup: 1x or 0.75x (speak() reads it from storage).
+const speed = el('button', { type: 'button', class: 'ib', title: 'Reading speed' });
+const drawSpeed = rate => {
+  speed.replaceChildren(icon('volume'), rate + 'x');
+  speed.setAttribute('aria-label', `Reading speed ${rate}x`);
+};
+speed.onclick = async () => {
+  const { rate = 1 } = await chrome.storage.local.get('rate');
+  const next = rate === 1 ? 0.75 : 1;
+  drawSpeed(next);
+  save({ rate: next }).catch(() => {});
+};
+const langOptions = () => LANGS.map(([code, name]) => el('option', { value: code }, name));
+const fromSel = el('select', { class: 'lang', 'aria-label': 'Translate from' }, el('option', { value: 'auto' }, 'Auto-detect'), ...langOptions());
+const toSel = el('select', { class: 'lang', 'aria-label': 'Translate to' }, ...langOptions());
+// Language picker stays folded under the result's language line until that line is clicked.
+const head = el('div', { class: 'head', id: 'langs', hidden: '' }, fromSel, el('span', { class: 'small', 'aria-hidden': 'true' }, '→'), toSel);
+const box = el('div', { class: 'card', role: 'dialog', 'aria-label': 'Translation' }, body, head, el('div', { class: 'foot' }, toggle, el('span', {}, speed, gear)));
 
 let selected = null; // { text, context, title, rect } in page coordinates
 let seq = 0;
 let mode = 'direct';
-let consent = false;
 let downInside = false;
 
 // async: an orphaned script throws synchronously, and callers need a rejection.
@@ -54,48 +83,81 @@ function hide() {
   host.remove();
 }
 
-const settingsLink = () => el('button', { type: 'button', class: 'link', onclick: () => send({ type: 'openOptions' }).catch(showFailure) }, 'Mở cài đặt');
+// Same rule as the options page: a key Google rejects is never stored; one that can't be checked right now still is.
+function keyForm() {
+  const input = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'API key', placeholder: 'Paste your API key' });
+  const saveBtn = el('button', { type: 'submit', class: 'btn s m' }, 'Save');
+  const note = el('div', { class: 'small', role: 'status' });
+  const say = (text, bad = false) => {
+    note.textContent = text;
+    note.className = bad ? 'small err' : 'small';
+    input.setAttribute('aria-invalid', bad);
+  };
+  input.oninput = () => say(''); // an old verdict no longer matches what is typed
+  return el('form', { class: 'key', onsubmit: async e => {
+    e.preventDefault();
+    const key = input.value.trim();
+    if (!key) return input.focus();
+    saveBtn.disabled = true;
+    say('Checking key…');
+    try {
+      const r = await send({ type: 'checkKey', key });
+      if (r.error?.kind === 'badkey') {
+        say('This key isn\'t valid. Check it and try again.', true);
+        return input.focus();
+      }
+      await save({ apiKey: key });
+      run();
+    } catch (err) { showFailure({ kind: 'other', message: err.message }); }
+    finally { saveBtn.disabled = false; }
+  } }, el('div', { class: 'row' }, input, saveBtn), note,
+  el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noreferrer' }, 'Get a free key'));
+}
 
 function showFailure(error) {
   // An extension reload orphans content scripts already running in open tabs.
-  if (!chrome.runtime?.id) return show(el('div', { class: 'warn', role: 'alert' }, 'Tiện ích vừa được cập nhật. Tải lại trang để dùng tiếp.'));
+  if (!chrome.runtime?.id) return show(el('div', { class: 'warn', role: 'alert' }, 'The extension was just updated. Reload the page to keep using it.'));
   const needsKey = error.kind === 'nokey' || error.kind === 'badkey';
   show(el('div', { class: 'bad', role: 'alert' }, errorText(error)),
-    el('div', { class: 'actions' }, needsKey ? settingsLink() : el('button', { type: 'button', class: 'btn', onclick: run }, 'Thử lại')));
+    needsKey ? keyForm() : el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: run }, 'Try again')));
 }
 
+// The selected text (in r.from) above, its translation (in r.to) below; each can be read aloud.
 function showResult(r) {
   const long = text => text.length > 90;
-  const english = () => r.english;
-  const controls = () => [speakButton(english, 'Đọc tiếng Anh'), copyButton(english, 'Chép tiếng Anh')];
+  const text = selected.text;
+  const translation = () => r.translation;
   const ipa = r.ipa ? el('span', { class: 'ipa' }, r.ipa) : null;
   const nodes = [];
-  const sourceText = r.sourceIsVi ? r.translation : r.english;
-  const source = el('div', { class: (r.sourceIsVi ? 'sub' : '') + (long(sourceText) ? ' clamp' : '') }, sourceText);
-  const more = long(sourceText) && el('button', { type: 'button', class: 'link', onclick: () => {
-    more.textContent = source.classList.toggle('clamp') ? 'Xem thêm' : 'Thu gọn';
+  const source = el('div', { class: 'sub' + (long(text) ? ' clamp' : ''), lang: r.from || '' }, text);
+  const more = long(text) && el('button', { type: 'button', class: 'link', onclick: () => {
+    more.textContent = source.classList.toggle('clamp') ? 'Show more' : 'Show less';
     place();
-  } }, 'Xem thêm');
-
-  if (r.sourceIsVi) {
-    nodes.push(source, more || null,
-      el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { class: 'main', lang: 'en' }, r.english), ipa), ...controls()));
-  } else {
-    nodes.push(
-      el('div', { class: 'row' }, el('div', { class: 'grow', lang: 'en' }, source, more || null, ipa), ...controls()),
-      el('div', { class: 'main', lang: 'vi' }, r.translation));
-  }
+  } }, 'Show more');
+  nodes.push(
+    el('div', { class: 'row' }, el('div', { class: 'grow' }, source, more || null, ipa), speakButton(() => text, 'Read the original aloud', r.from)),
+    el('div', { class: 'row' },
+      el('div', { class: 'grow main' + (r.translation.trim().split(/\s+/).length > 3 ? ' sentence' : ''), lang: r.to }, r.translation),
+      speakButton(translation, 'Read the translation aloud', r.to), copyButton(translation, 'Copy translation')));
   for (const { pos, terms } of r.dict || []) nodes.push(el('div', { class: 'sub' }, el('span', { class: 'pill' }, pos), terms.join(', ')));
   if (r.note) nodes.push(el('div', { class: 'sub' }, r.note));
   if (r.fallback) {
     const needsKey = r.fallback.kind === 'nokey' || r.fallback.kind === 'badkey';
-    nodes.push(el('div', { class: 'warn', role: 'alert' }, 'Chưa dịch theo ngữ cảnh. ' + errorText(r.fallback) + ' ', needsKey && settingsLink()));
+    nodes.push(el('div', { class: 'warn', role: 'alert' }, 'Not translated in context. ' + errorText(r.fallback), needsKey && keyForm()));
   }
-  nodes.push(el('div', { class: 'small' }, r.source));
+  // Which languages, and whether the source was detected, so a surprise (text already in the target) is plain to see.
+  const langLine = el('button', { type: 'button', class: 'langbtn', 'aria-controls': 'langs', 'aria-expanded': !head.hidden, title: 'Change languages',
+    onclick: () => {
+      head.hidden = !head.hidden;
+      langLine.setAttribute('aria-expanded', !head.hidden);
+      if (!head.hidden) fromSel.focus();
+      place();
+    } }, `${r.via} · ${langName(r.from)}${r.detected ? ' (detected)' : ''} → ${langName(r.to)}`, icon('chevron'));
+  nodes.push(langLine);
   show(...nodes);
 }
 
-const effectiveMode = () => (mode === 'context' && consent ? 'context' : 'direct');
+const effectiveMode = () => (mode === 'context' ? 'context' : 'direct');
 
 async function run() {
   if (!selected) return;
@@ -107,7 +169,7 @@ async function run() {
     const r = await send({ type: 'translate', text, context, title, mode: effectiveMode() });
     if (id !== seq) return; // stale answer
     if (r.blocked) return show(el('div', { class: 'warn', role: 'alert' },
-      r.blocked === 'long' ? 'Đoạn quá dài (tối đa 1000 ký tự).' : errorText({ kind: r.blocked })));
+      r.blocked === 'long' ? 'Text is too long (1000 characters max).' : errorText({ kind: r.blocked })));
     if (r.error) return showFailure(r.error);
     showResult(r);
   } catch (e) {
@@ -115,22 +177,14 @@ async function run() {
   }
 }
 
-function askConsent() {
-  seq++;
-  const agree = el('button', { type: 'button', class: 'btn m', onclick: async () => {
-    consent = true;
-    mode = 'context';
-    await save({ consent, mode }).catch(() => {}); // run() reports an orphaned script
-    run();
-  } }, 'Đồng ý');
-  show(
-    el('div', {}, 'Gửi đoạn này cho Gemini?'),
-    el('p', { class: 'sub' }, 'Đoạn bôi đen và tối đa 600 ký tự mỗi bên sẽ được gửi đi. Gói miễn phí có thể dùng dữ liệu để cải thiện sản phẩm. Bộ lọc không nhận ra tên khách hàng hay nội dung nội bộ, nên đừng bật trên trang có dữ liệu nội bộ.'),
-    el('div', { class: 'actions' }, el('button', { type: 'button', class: 'btn', onclick: run }, 'Huỷ'), agree));
-}
+fromSel.onchange = toSel.onchange = () => {
+  const same = sameLang(fromSel.value, toSel.value);
+  [fromSel, toSel].forEach(s => s.setAttribute('aria-invalid', same));
+  if (same) return show(el('div', { class: 'bad', role: 'alert' }, 'Pick two different languages.'));
+  save({ translateFrom: fromSel.value, translateTo: toSel.value }).then(run, () => showFailure({ kind: 'other' }));
+};
 
 toggle.onclick = () => {
-  if (effectiveMode() === 'direct' && !consent) return askConsent();
   mode = effectiveMode() === 'context' ? 'direct' : 'context';
   save({ mode }).catch(() => {});
   run();
@@ -164,9 +218,16 @@ async function open(text, sel) {
     rect: { left: r.left + scrollX, top: r.top + scrollY, bottom: r.bottom + scrollY },
   };
   const mine = selected;
-  try { ({ mode = 'direct', consent = false } = await chrome.storage.local.get(['mode', 'consent'])); }
+  try {
+    let rate;
+    ({ mode = 'direct', rate = 1 } = await chrome.storage.local.get(['mode', 'rate']));
+    drawSpeed(rate);
+    ({ translateFrom: fromSel.value, translateTo: toSel.value } = await getLangs());
+    [fromSel, toSel].forEach(s => s.setAttribute('aria-invalid', false));
+  }
   catch { /* orphaned script: run() reports it */ }
   if (selected !== mine) return;
+  head.hidden = true; // each new selection opens folded
   if (!box.isConnected) root.append(sheet, style, box);
   if (!sheet.href && chrome.runtime?.id) { // getURL throws once the extension was reloaded
     loadFonts();

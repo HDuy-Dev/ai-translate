@@ -26,7 +26,7 @@ const L = require('./lib.js');
 for (const s of ['https://a.com/x', 'a@b.com', 'key sk-abc123', 'ghp_abcdef', 'AIzaSyXYZ',
   'abc123def456ghi789jk0', 'eyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSM']) assert.ok(L.hasSecret(s), s);
 for (const s of ['deploy the fix tonight', 'internationalization', 'phiên bản 2.0', 'task-force']) assert.ok(!L.hasSecret(s), s);
-assert.strictEqual(L.maskSecrets('mail a@b.com now'), 'mail [ẩn] now');
+assert.strictEqual(L.maskSecrets('mail a@b.com now'), 'mail [hidden] now');
 assert.strictEqual(L.checkText('x'.repeat(1001), 1000), 'long');
 assert.strictEqual(L.checkText('  ', 500), 'empty');
 assert.strictEqual(L.checkText('see https://x.io', 500), 'secret');
@@ -47,14 +47,62 @@ assert.strictEqual(L.errorKind(400, 'API key not valid'), 'badkey');
 assert.strictEqual(L.errorKind(403), 'badkey');
 assert.strictEqual(L.errorKind(undefined, 'NO_KEY'), 'nokey');
 assert.strictEqual(L.errorKind(500), 'other');
+assert.strictEqual(L.errorKind(503), 'overloaded');
+assert.strictEqual(L.errorKind(401), 'badkey');
+assert.deepStrictEqual(['gemini-x', 'groq:openai/gpt-oss-120b'].map(L.providerOf), ['gemini', 'groq']);
+{ // voices: quality first, novelty voices last, the exact variant on ties
+  const v = (name, lang, localService = true) => ({ name, lang, localService });
+  const en = [v('Albert', 'en-US'), v('Bad News', 'en-US'), v('Daniel', 'en-GB'), v('Samantha', 'en-US'), v('Google US English', 'en-US', false)];
+  assert.strictEqual(L.pickVoice(en, 'en').name, 'Google US English');
+  assert.strictEqual(L.pickVoice([...en, v('Ava (Premium)', 'en-US')], 'en').name, 'Ava (Premium)');
+  assert.strictEqual(L.pickVoice(en.slice(0, 4), 'en').name, 'Samantha');
+  assert.strictEqual(L.pickVoice([v('Eddy (Japanese (Japan))', 'ja-JP'), v('Kyoko', 'ja-JP')], 'ja').name, 'Kyoko');
+  assert.strictEqual(L.pickVoice([v('Grandma (Japanese (Japan))', 'ja-JP')], 'ja').name, 'Grandma (Japanese (Japan))'); // better than nothing
+  assert.strictEqual(L.pickVoice(en, 'vi'), undefined);
+}
+assert.strictEqual(L.modelId('groq:openai/gpt-oss-120b'), 'openai/gpt-oss-120b');
+assert.strictEqual(B.parseChat({ choices: [{ message: { content: '```json\n{"a":"x"}\n```' } }] }, ['a']).a, 'x');
+assert.deepStrictEqual(B.jsonSchema({ type: 'OBJECT', properties: { a: { type: 'STRING' } } }), { type: 'object', properties: { a: { type: 'string' } } });
+// Defaults follow the browser: selections translate into its language, rewrites go from it into English (Vietnamese for English speakers).
+assert.deepStrictEqual(L.defaultLangs('ja-JP'), { translateFrom: 'auto', translateTo: 'ja', writeFrom: 'ja', writeTo: 'en' });
+assert.deepStrictEqual(L.defaultLangs('en-GB'), { translateFrom: 'auto', translateTo: 'en', writeFrom: 'en', writeTo: 'vi' });
+assert.deepStrictEqual(L.defaultLangs('xx'), L.defaultLangs('en')); // unsupported browser language
+// A selection already in the "to" language goes to the chosen source, else the browser's language, else English/Vietnamese.
+assert.strictEqual(L.backLang({ translateFrom: 'fr', translateTo: 'zh-CN' }, 'vi'), 'fr');
+assert.strictEqual(L.backLang({ translateFrom: 'auto', translateTo: 'zh-CN' }, 'vi'), 'vi');
+assert.strictEqual(L.backLang({ translateFrom: 'auto', translateTo: 'vi' }, 'vi'), 'en');
+assert.strictEqual(L.backLang({ translateFrom: 'auto', translateTo: 'en' }, 'en-US'), 'vi');
+assert.strictEqual(L.langCode('pt_BR'), 'pt');
+assert.strictEqual(L.langCode('zh-TW'), 'zh-TW');
+assert.ok(L.sameLang('zh-CN', 'zh') && !L.sameLang('', ''));
+assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'auto', translateTo: 'zh-CN', back: 'vi' }).includes('into Chinese (China), using'));
+assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'vi', translateTo: 'zh-CN', back: 'vi' }).includes('The selected text is in Vietnamese.'));
+assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('The input may be Chinese (China), English or a mix of both.'));
+// Settings merge: per key the later change wins; a value never changed here gives way to the sheet's.
+{
+  const t = Date.parse('2030-01-01T00:00:00Z');
+  const m = B.mergeSettings({ apiKey: 'mine', writeFrom: 'vi', rate: 1 }, { writeFrom: t + 1, rate: t - 1 },
+    { apiKey: { value: 'sheet', time: 0 }, writeFrom: { value: 'fr', time: t }, rate: { value: 0.75, time: t }, mode: { value: '', time: t } });
+  assert.strictEqual(m.set.apiKey, 'sheet'); // untimed local value: the sheet is the database
+  assert.strictEqual(m.set.writeFrom, undefined); // local is newer
+  assert.strictEqual(m.set.rate, 0.75);
+  assert.deepStrictEqual(m.remove, ['mode']); // cleared on another device
+  assert.deepStrictEqual(m.rows[0], ['Key', 'Value', 'Updated at']);
+  assert.ok(m.changed); // writeFrom goes back up
+  const same = B.mergeSettings({}, {}, {});
+  assert.ok(same.changed && same.rows.slice(1).every(r => r[1] === '' && r[2] === '')); // empty sheet gets the table
+  assert.ok(!B.mergeSettings({}, {}, Object.fromEntries(same.rows.slice(1).map(([k]) => [k, { value: '', time: 0 }]))).changed);
+}
 console.log('ok lib');
 
 // Behaviour at the extension boundary: fake chrome.storage and fetch.
 (async () => {
   const area = () => { const m = {}; return { m,
     get: async k => Object.fromEntries([].concat(k).filter(x => x in m).map(x => [x, structuredClone(m[x])])),
-    set: async o => { Object.assign(m, structuredClone(o)); } }; };
+    set: async o => { Object.assign(m, structuredClone(o)); },
+    remove: async k => { [].concat(k).forEach(x => delete m[x]); } }; };
   globalThis.chrome = { storage: { local: area(), session: area() } };
+  Object.assign(chrome.storage.local.m, { translateFrom: 'auto', translateTo: 'vi', writeFrom: 'vi', writeTo: 'en' });
   let calls = [];
   const reply = body => ({ ok: true, json: async () => body });
   globalThis.fetch = async url => { calls.push(url); return reply(wrap({ chat: { en: 'a' } })); };
@@ -67,15 +115,273 @@ console.log('ok lib');
   assert.strictEqual(chrome.storage.session.m.rewrite.status, 'error');
   assert.strictEqual(chrome.storage.session.m.history, undefined);
 
-  // context without consent never reaches Gemini
+  // direct mode never reaches Gemini
   calls = [];
   globalThis.fetch = async url => { calls.push(url); return url.includes('dictionaryapi') ? reply([{ phonetic: '/x/' }]) : reply([[['triển khai', 'deploy']], null, 'en']); };
-  const r = await B.translate({ text: 'deploy', context: 'c', mode: 'context' });
+  const r = await B.translate({ text: 'deploy', context: 'c', mode: 'direct' });
   assert.strictEqual(r.translation, 'triển khai');
-  assert.strictEqual(r.english, 'deploy');
-  assert.strictEqual(r.ipa, '/x/');
+  assert.deepStrictEqual([r.from, r.to, r.detected], ['en', 'vi', true]);
+  assert.strictEqual(r.ipa, '/x/'); // of the English source word
   assert.ok(!calls.some(u => u.includes('generativelanguage')));
-  assert.strictEqual(chrome.storage.session.m.history[0].source, 'deploy');
+
+  // Gemini 503 (overloaded): the fallback model answers; both down: 'overloaded' with Google Translate's answer
+  {
+    const before = globalThis.fetch;
+    const models = [];
+    const busy = { ok: false, status: 503, json: async () => ({ error: { message: 'high demand' } }) };
+    globalThis.fetch = async url => {
+      if (!url.includes('generativelanguage')) return reply([[['x', 'y']], null, 'ja']);
+      models.push(url.split('/models/')[1].split(':')[0]);
+      return models.length > 1 ? reply(wrap({ sourceLang: 'ja', translation: 'Chào' })) : busy;
+    };
+    const ok = await B.translate({ text: 'おはよう', context: 'c1', mode: 'context' });
+    assert.deepStrictEqual([models, ok.translation, ok.fallback], [['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'], 'Chào', undefined]);
+    globalThis.fetch = async url => url.includes('generativelanguage') ? busy : reply([[['x', 'y']], null, 'ja']);
+    const down = await B.translate({ text: 'おはよう', context: 'c2', mode: 'context' });
+    assert.strictEqual(down.fallback.kind, 'overloaded');
+    // both Gemini models busy → Groq; Groq models are skipped until there is a Groq key
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      if (url.includes('generativelanguage')) return busy;
+      if (!url.includes('api.groq.com')) return reply([[['x', 'y']], null, 'ja']);
+      sent.push({ auth: init.headers.Authorization, body: JSON.parse(init.body) });
+      return reply({ choices: [{ message: { content: JSON.stringify({ sourceLang: 'ja', translation: 'Chào' }) } }] });
+    };
+    const skip = await B.translate({ text: 'おはよう', context: 'c3', mode: 'context' });
+    assert.deepStrictEqual([sent.length, skip.fallback.kind], [0, 'overloaded']); // no Groq key yet
+    chrome.storage.local.m.groqKey = 'gq';
+    const or = await B.translate({ text: 'おはよう', context: 'c4', mode: 'context' });
+    assert.deepStrictEqual([or.translation, or.fallback, sent[0].auth, sent[0].body.model], ['Chào', undefined, 'Bearer gq', 'openai/gpt-oss-120b']);
+    assert.strictEqual(sent[0].body.response_format.type, 'json_object');
+    assert.ok(sent[0].body.messages[0].content.includes('"type":"object"')); // the schema, in the prompt
+    delete chrome.storage.local.m.groqKey;
+    globalThis.fetch = before;
+  }
+  assert.strictEqual(chrome.storage.session.m.history, undefined); // selections are not kept in history
+
+  // Selection: auto-detected text goes into translateTo; text already in it goes to `back`; a chosen source is sent as sl.
+  {
+    const before = globalThis.fetch;
+    const tl = u => new URL(u).searchParams.get('tl');
+    const sls = [];
+    const from = { 'chào bạn': 'vi', 'bonjour': 'fr' };
+    globalThis.fetch = async url => {
+      const q = new URL(url).searchParams.get('q');
+      sls.push(new URL(url).searchParams.get('sl'));
+      return reply([[[`${q}>${tl(url)}`, q]], null, from[q]]);
+    };
+    const vi = await B.translate({ text: 'chào bạn', mode: 'direct' });
+    assert.deepStrictEqual([vi.from, vi.to, vi.translation], ['vi', 'en', 'chào bạn>en']); // already Vietnamese: to English
+    const fr = await B.translate({ text: 'bonjour', mode: 'direct' });
+    assert.deepStrictEqual([fr.from, fr.to, fr.translation, fr.ipa, fr.detected], ['fr', 'vi', 'bonjour>vi', '', true]);
+    Object.assign(chrome.storage.local.m, { translateFrom: 'fr', translateTo: 'ja' });
+    sls.length = 0;
+    const ja = await B.translate({ text: 'bonjour', mode: 'direct' }); // new pair: not the cached answer
+    assert.deepStrictEqual([ja.from, ja.to, ja.translation, ja.detected], ['fr', 'ja', 'bonjour>ja', false]);
+    assert.ok(sls.every(x => x === 'fr'), sls);
+    // a wrong chosen source: Google echoes the text, so it is detected instead
+    from['佐藤さん'] = 'ja';
+    globalThis.fetch = async url => {
+      const u = new URL(url).searchParams, q = u.get('q');
+      return reply([[[u.get('sl') === 'auto' ? `${q}>${u.get('tl')}` : q, q]], null, u.get('sl') === 'auto' ? from[q] : u.get('sl')]);
+    };
+    Object.assign(chrome.storage.local.m, { translateFrom: 'en', translateTo: 'vi' });
+    const wrong = await B.translate({ text: '佐藤さん', mode: 'direct' });
+    assert.deepStrictEqual([wrong.from, wrong.to, wrong.translation, wrong.detected], ['ja', 'vi', '佐藤さん>vi', true]);
+    assert.strictEqual(chrome.storage.session.m.history, undefined);
+    Object.assign(chrome.storage.local.m, { translateFrom: 'auto', translateTo: 'vi' });
+    // Rewrite: whatever the input mixes, both versions are in writeTo, each with its meaning in writeFrom
+    Object.assign(chrome.storage.local.m, { writeFrom: 'zh-CN', writeTo: 'en' });
+    globalThis.fetch = async () => reply(wrap({ chat: { sentence: 'a', meaning: 'b' }, polite: { sentence: 'c', meaning: 'd' } }));
+    await B.rewrite('明天 meeting 9点');
+    assert.deepStrictEqual(chrome.storage.session.m.rewrite.result,
+      { chat: { text: 'a', meaning: 'b' }, polite: { text: 'c', meaning: 'd' }, from: 'zh-CN', to: 'en' });
+    Object.assign(chrome.storage.local.m, { writeFrom: 'vi', writeTo: 'en' });
+    globalThis.fetch = before;
+  }
+  // Google Sheets: connect makes a sheet + header, each entry appends one RAW row, a 401 renews the token silently,
+  // a failed row waits in sheetQueue and goes out with the next one
+  {
+    const before = globalThis.fetch;
+    const sent = [];
+    const flows = [];
+    let n = 0, down = false, who = 'a@b.com', gone = null;
+    chrome.identity = { getRedirectURL: () => 'https://id.chromiumapp.org/',
+      launchWebAuthFlow: async ({ url, interactive }) => { flows.push({ url, interactive }); return `https://id.chromiumapp.org/#access_token=t${++n}&expires_in=3599`; } };
+    const drive = []; // files the extension made in the fake Drive
+    const pulls = [];
+    let settingsTab = null, settingsWrites = 0; // rows of the fake Settings tab, header first
+    const tabMade = [];
+    const other = [['2026-01-01T00:00:00.000Z', 'rewrite', 'other device', 'en', 'vi', 'chào', 'hi', 'chào anh', 'hello'],
+      ['2026-01-02T00:00:00.000Z', 'rewrite', 'xin chào', 'vi', 'en', 'hello', 'xin chào', 'Good day', 'Xin kính chào'],
+      ['2026-01-01T12:00:00.000Z', 'rewrite', 'salut', 'fr', 'en', 'hello', 'bonjour', 'Good morning', 'Bonjour à vous'], ['Time', 'Type'],
+      ['2026-01-03T00:00:00.000Z', 'select', 'old lookup', 'en', 'vi', 'tra cứu', '']]; // from before selections stopped being saved
+    globalThis.fetch = async (u, init) => {
+      if (u.includes('/oauth2/v3/userinfo')) return reply({ email: who });
+      if (u.includes('generativelanguage')) return reply(wrap({ chat: { sentence: 'a', meaning: 'b' }, polite: { sentence: 'c', meaning: 'd' } }));
+      if (!/^https:\/\/(sheets|www)\.googleapis\.com/.test(u)) return before(u, init);
+      const auth = init.headers.Authorization;
+      if (down) throw new TypeError('Failed to fetch');
+      if (gone && u.includes(`/${gone}/`)) return { ok: false, status: 404, json: async () => null };
+      if (auth === 'Bearer t1' && sent.length > 2) return { ok: false, status: 401, json: async () => null };
+      if (u.includes('/values/Settings!')) { // settings tab: missing until made, then what the last write put there
+        if (!settingsTab) return { ok: false, status: 400, json: async () => ({ error: { message: 'Unable to parse range' } }) };
+        return reply({ values: settingsTab.slice(1) });
+      }
+      if (u.includes('values:batchUpdate')) { settingsTab = JSON.parse(init.body).data[0].values; settingsWrites++; return reply({}); }
+      if (u.includes(':batchUpdate') && init.body.includes('addSheet')) { settingsTab = []; tabMade.push(JSON.parse(init.body).requests); return reply({}); }
+      if (u.includes('/values/A2:I')) { pulls.push(u); return reply({ values: other }); } // pull: rows from another device
+      if (u.includes('/values/A2:C')) return reply({ values: other.map(r => r.slice(0, 3)) }); // delete looks up row numbers
+      if (u.includes('?fields=sheets')) return reply({ sheets: [{ properties: { sheetId: 7 } }] });
+      sent.push({ u, auth, method: init.method, body: init.body && JSON.parse(init.body) });
+      if (u.includes('/drive/v3/files?')) return reply({ files: drive });
+      if (u.endsWith('/drive/v3/files')) { const id = 'S' + creates(); drive.push({ id }); return reply({ id }); }
+      return reply({});
+    };
+    const creates = () => sent.filter(c => c.method === 'POST' && c.u.endsWith('/drive/v3/files')).length;
+    const settle = () => new Promise(r => setTimeout(r, 10));
+    // Drive box unticked on Google's consent screen: nothing is created, the reason is kept for the popup
+    chrome.identity.launchWebAuthFlow = async () => 'https://id.chromiumapp.org/#access_token=x&expires_in=3599&scope=email';
+    assert.strictEqual((await B.connectSheet()).error.message, 'NO_DRIVE_SCOPE');
+    assert.strictEqual(chrome.storage.local.m.sheet, undefined);
+    assert.strictEqual(chrome.storage.local.m.sheetError, 'NO_DRIVE_SCOPE');
+    assert.strictEqual(sent.length, 0);
+    chrome.identity.launchWebAuthFlow = async ({ url, interactive }) => { flows.push({ url, interactive });
+      return `https://id.chromiumapp.org/#access_token=t${++n}&expires_in=3599&scope=email%20https://www.googleapis.com/auth/drive.file`; };
+    assert.deepStrictEqual(await B.connectSheet(), { ok: true });
+    assert.strictEqual(chrome.storage.local.m.sheetError, undefined);
+    assert.deepStrictEqual(chrome.storage.local.m.sheet, { id: 'S1', url: 'https://docs.google.com/spreadsheets/d/S1/edit', email: 'a@b.com' });
+    assert.ok(flows[0].interactive && flows[0].url.includes('prompt=consent+select_account'));
+    // first connect: nothing found, so one tagged sheet is created and gets the header row
+    assert.ok(new URL(sent[0].u).searchParams.get('q').includes("appProperties has { key = 'aiTranslate'"), sent[0].u);
+    assert.ok(!new URL(sent[0].u).searchParams.get('q').includes('name ='), 'old-layout sheets are not picked up by name');
+    assert.deepStrictEqual(sent[1].body.appProperties, { aiTranslate: 'history2' });
+    assert.strictEqual(sent[1].body.name, 'AI Translate – History');
+    assert.deepStrictEqual(sent[2].body.values[0], ['Time', 'Type', 'Source', 'Source language', 'Target language', 'Result', 'Result meaning', 'Polite result', 'Polite meaning']);
+    assert.strictEqual(creates(), 1);
+    // rewrites made before the first connect go up right after the header
+    assert.ok(sent.at(-1).body.values.map(r => r[2]).includes('明天 meeting 9点'));
+    // then the sheet's rows come down into the popup history, newest first, local entries kept
+    const sources = () => (chrome.storage.session.m.history || []).map(h => h.source);
+    assert.strictEqual(pulls.length, 1);
+    assert.deepStrictEqual(sources().slice(-3), ['xin chào', 'salut', 'other device']);
+    assert.ok(sources().includes('明天 meeting 9点'));
+    assert.ok(!sources().includes('old lookup')); // old selection rows are hidden
+    // settings: the new sheet had no Settings tab, so it is made (first tab renamed History) and this device's settings go up
+    assert.deepStrictEqual(tabMade[0].map(r => Object.keys(r)[0]), ['updateSheetProperties', 'addSheet']);
+    assert.deepStrictEqual(settingsTab[0], ['Key', 'Value', 'Updated at']);
+    assert.deepStrictEqual(settingsTab.find(r => r[0] === 'apiKey').slice(0, 2), ['apiKey', 'k']);
+    assert.deepStrictEqual(settingsTab.find(r => r[0] === 'writeFrom').slice(0, 2), ['writeFrom', 'vi']);
+    assert.deepStrictEqual(settingsTab.find(r => r[0] === 'translateFrom').slice(0, 2), ['translateFrom', 'auto']);
+    // another device changed the target later: it arrives here, without being echoed back as a local change
+    settingsTab = settingsTab.map(r => r[0] === 'writeTo' ? ['writeTo', 'ja', new Date(Date.now() - 1000).toISOString()] : r);
+    const writes = settingsWrites;
+    await B.syncSettings();
+    assert.strictEqual(chrome.storage.local.m.writeTo, 'ja');
+    assert.strictEqual(settingsWrites, writes); // sheet already right: nothing written
+    await B.settingsChanged({ settingsTime: {}, writeTo: {} }); // the change event of that write: ignored
+    assert.strictEqual(settingsWrites, writes);
+    // a change made here: stamped, sent, and wins over the older sheet value
+    chrome.storage.local.m.rate = 0.75;
+    await B.settingsChanged({ rate: { newValue: 0.75 } });
+    assert.strictEqual(settingsTab.find(r => r[0] === 'rate')[1], 0.75);
+    assert.strictEqual(chrome.storage.local.m.settingsDirty, undefined);
+    chrome.storage.local.m.writeTo = 'en';
+    await B.settingsChanged({ writeTo: { newValue: 'en' } });
+    assert.strictEqual(settingsTab.find(r => r[0] === 'writeTo')[1], 'en');
+    // a rewrite row carries both versions, so it reopens complete on another device
+    assert.deepStrictEqual(B.rowOf({ type: 'rewrite', source: 's', time: 0, result: { chat: { text: 'a', meaning: 'b' }, polite: { text: 'c', meaning: 'd' }, from: 'fr', to: 'en' } }).slice(3),
+      ['fr', 'en', 'a', 'b', 'c', 'd']);
+    assert.deepStrictEqual(B.rowOf({ type: 'select', source: 's', time: 0, result: { translation: 'y', from: 'ja', to: 'vi' } }).slice(3), ['ja', 'vi', 'y', '']);
+    const pulled = src => chrome.storage.session.m.history.find(h => h.source === src).result;
+    assert.deepStrictEqual(pulled('xin chào'), { chat: { text: 'hello', meaning: 'xin chào' }, polite: { text: 'Good day', meaning: 'Xin kính chào' }, from: 'vi', to: 'en' });
+    assert.deepStrictEqual(pulled('salut'), { chat: { text: 'hello', meaning: 'bonjour' }, polite: { text: 'Good morning', meaning: 'Bonjour à vous' }, from: 'fr', to: 'en' });
+    assert.deepStrictEqual(pulled('other device'), { chat: { text: 'chào', meaning: 'hi' }, polite: { text: 'chào anh', meaning: 'hello' }, from: 'en', to: 'vi' });
+    assert.strictEqual(chrome.storage.session.m.sheetLoading, undefined); // loading flag cleared after the read
+    await B.pullSheet(); // popup reopened within a minute: no second read
+    assert.strictEqual(pulls.length, 1);
+    // history page: every sheet row plus the session, newest first, not capped, own rows not doubled
+    const full = await B.fullHistory();
+    assert.ok(full.connected && !full.error);
+    assert.deepStrictEqual(full.items.map(x => x.source).slice(-3), ['xin chào', 'salut', 'other device']);
+    assert.strictEqual(full.items.filter(x => x.source === 'xin chào').length, 1);
+    assert.ok(full.items.every((x, i, a) => !i || a[i - 1].time >= x.time));
+    assert.strictEqual(chrome.storage.local.m.sheetQueue, undefined);
+
+    await B.rewrite('ship'); await settle();
+    let last = sent.at(-1);
+    assert.ok(last.u.includes('/S1/values/') && last.u.includes('valueInputOption=RAW'), last.u);
+    assert.strictEqual(last.auth, 'Bearer t2'); // t1 got a 401, renewed without a window
+    assert.ok(!flows[1].interactive && flows[1].url.includes('prompt=none') && flows[1].url.includes('login_hint=a%40b.com'));
+    assert.deepStrictEqual(last.body.values, [[last.body.values[0][0], 'rewrite', 'ship', 'vi', 'en', 'a', 'b', 'c', 'd']]);
+
+    down = true;
+    await B.rewrite('merge'); await settle();
+    assert.strictEqual(chrome.storage.local.m.sheetQueue.length, 1);
+    assert.match(syncErrorText(chrome.storage.local.m.sheetError), /connection/); // offline says offline, not "sign in again"
+    down = false;
+    await B.rewrite('fix'); await settle();
+    assert.deepStrictEqual(sent.at(-1).body.values.map(r => r[2]), ['merge', 'fix']);
+    assert.strictEqual(chrome.storage.local.m.sheetQueue, undefined);
+
+    // disconnect mid-send: the failing row must not re-queue for the next account, and local history is wiped
+    down = true;
+    const inFlight = B.rewrite('leak');
+    await B.disconnectSheet();
+    await inFlight; await settle();
+    down = false;
+    // only the lookup that finished after the wipe is left, in history and in the queue; nothing old survives
+    const queued = () => (chrome.storage.local.m.sheetQueue || []).map(r => r[2]);
+    assert.deepStrictEqual(queued(), ['leak']);
+    assert.deepStrictEqual((chrome.storage.session.m.history || []).map(h => h.source), ['leak']);
+    assert.strictEqual(chrome.storage.local.m.sheet, undefined);
+    // lookups while disconnected wait for the next connect instead of being sent
+    const count = sent.length;
+    await B.rewrite('rebase'); await settle();
+    assert.strictEqual(sent.length, count);
+    assert.deepStrictEqual(queued(), ['leak', 'rebase']);
+
+    // reconnect finds the sheet made before (no second file, no second header) and sends what waited
+    assert.deepStrictEqual(await B.connectSheet(), { ok: true });
+    assert.strictEqual(chrome.storage.local.m.sheet.id, 'S1');
+    assert.strictEqual(creates(), 1);
+    assert.ok(!sent.slice(count).some(c => c.body?.values?.[0]?.[0] === 'Time'));
+    assert.deepStrictEqual(sent.at(-1).body.values.map(r => r[2]), ['leak', 'rebase']);
+    assert.strictEqual(chrome.storage.local.m.sheetQueue, undefined);
+    assert.strictEqual(chrome.storage.local.m.sheetError, undefined);
+
+    // reconnect with another Google account: refused, its token dropped, the sheet kept
+    who = 'c@d.com';
+    assert.strictEqual((await B.connectSheet()).error.message, 'WRONG_ACCOUNT');
+    assert.strictEqual(chrome.storage.session.m.sheetAuth, undefined);
+    assert.strictEqual(chrome.storage.local.m.sheet.email, 'a@b.com');
+    who = 'a@b.com';
+
+    // the user deleted the sheet: the next row makes a new one (with header) instead of failing forever
+    gone = 'S1'; drive.length = 0;
+    await B.rewrite('squash'); await settle();
+    assert.strictEqual(chrome.storage.local.m.sheet.id, 'S2');
+    assert.strictEqual(chrome.storage.local.m.sheet.url, 'https://docs.google.com/spreadsheets/d/S2/edit');
+    assert.deepStrictEqual(sent.slice(-2).map(c => c.body.values.at(-1)[2]), ['Source', 'squash']);
+    assert.strictEqual(chrome.storage.local.m.sheetQueue, undefined);
+    gone = null;
+
+    // delete: from the session, the unsent queue and the sheet rows; offline, nothing is deleted (it would come back)
+    const key = (type, source) => chrome.storage.session.m.history.find(h => h.type === type && h.source === source);
+    down = true;
+    await B.rewrite('cherry'); await settle();
+    assert.strictEqual(chrome.storage.local.m.sheetQueue.length, 1);
+    const keys = [L.historyKey(key('rewrite', 'cherry')), L.historyKey(key('rewrite', 'other device'))];
+    assert.match(syncErrorText((await B.deleteHistory(keys)).error.message), /connection/);
+    assert.ok(key('rewrite', 'cherry') && key('rewrite', 'other device'));
+    down = false;
+    assert.deepStrictEqual(await B.deleteHistory(keys), { ok: true });
+    assert.ok(!key('rewrite', 'cherry') && !key('rewrite', 'other device'));
+    assert.deepStrictEqual(chrome.storage.local.m.sheetQueue, []);
+    // 'other device' is the first data row (grid index 1) of sheet tab 7
+    assert.deepStrictEqual(sent.at(-1).body.requests, [{ deleteDimension: { range: { sheetId: 7, dimension: 'ROWS', startIndex: 1, endIndex: 2 } } }]);
+    globalThis.fetch = before;
+  }
   // Google refusing traffic is not a Gemini key problem
   for (const [status, kind] of [[403, 'network'], [429, 'busy']]) {
     globalThis.fetch = async () => ({ ok: false, status, json: async () => null });
@@ -86,14 +392,29 @@ console.log('ok lib');
 
 assert.deepStrictEqual(require('./ui.js').splitSentences('Hi. Are you ok? Yes'), ['Hi.', 'Are you ok?', 'Yes']);
 assert.deepStrictEqual(require('./ui.js').splitSentences('Use v2.0 now.'), ['Use v2.0 now.']);
-assert.strictEqual(L.errorText({ kind: 'quota', message: 'Please retry in 31.5s.' }), 'Hết lượt miễn phí, thử lại sau 32 giây.');
-assert.strictEqual(L.errorText({ kind: 'nokey' }), 'Nhập key Gemini để dùng tính năng này.');
-assert.strictEqual(L.errorText({ kind: 'secret' }), 'Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng.');
+assert.strictEqual(L.errorText({ kind: 'quota', message: 'Please retry in 31.5s.' }), 'Free quota used up. Try again in 32 seconds.');
+assert.strictEqual(L.errorText({ kind: 'nokey' }), 'Add an API key to use this feature.');
+assert.strictEqual(L.syncErrorText('The user did not approve access.'), null); // closing the window is not an error
+assert.strictEqual(L.syncErrorText('access_denied'), null);
+assert.ok(L.syncErrorText('NO_DRIVE_SCOPE').includes('Google Drive'));
+assert.ok(L.syncErrorText('Request had insufficient authentication scopes.').includes('Google Drive'));
+assert.strictEqual(L.syncErrorText('interaction_required'), 'Sign in to Google again.');
+assert.strictEqual(L.syncErrorText('Failed to fetch'), 'Couldn’t reach Google. Check your connection and try again.');
+assert.strictEqual(L.syncErrorText('HTTP 403'), 'Google denied access. Try signing in again.');
+assert.strictEqual(L.syncErrorText('weird'), 'Couldn’t reach Google. Try again.');
+assert.strictEqual(L.errorText({ kind: 'secret' }), 'Not sent: this looks like a password, key or private address.');
 console.log('ok ui');
 
 assert.ok(L.isStale({ status: 'loading', startedAt: 0 }, 30001));
 assert.ok(!L.isStale({ status: 'loading', startedAt: 0 }, 29000));
 assert.ok(!L.isStale({ status: 'done', startedAt: 0 }, 99999));
+// full-page history: local copy beats its own sheet row, newest first
+{
+  const local = { type: 'select', source: 'a', time: 2, result: { translation: 'local' } };
+  const merged = L.mergeHistory([local], [{ ...local, result: { translation: 'sheet' } }, { type: 'select', source: 'b', time: 3, result: {} }]);
+  assert.deepStrictEqual(merged.map(x => x.source), ['b', 'a']);
+  assert.strictEqual(merged[1].result.translation, 'local');
+}
 console.log('ok popup');
 
 // context is masked before it is cut, so a token on the edge cannot leak its tail
@@ -104,10 +425,10 @@ assert.strictEqual(L.contextAround('river  bank\n then the ', 'bank', ' of the r
 assert.ok(L.contextAround('a'.repeat(2000) + ' ', 'bank', ' ' + 'b '.repeat(2000)).length <= 1206);
 console.log('ok context');
 
-assert.strictEqual(L.errorText({ kind: 'other', message: 'Unterminated string in JSON' }), 'Không dịch được, thử lại.');
-assert.strictEqual(L.errorText({ kind: 'busy' }), 'Google đang tạm giới hạn, thử lại sau ít phút.');
-assert.strictEqual(L.errorText({ kind: 'network' }), 'Không kết nối được dịch vụ dịch. Kiểm tra mạng rồi thử lại.');
-assert.strictEqual(L.errorText({ kind: 'timeout' }), 'Quá thời gian chờ, thử lại.');
+assert.strictEqual(L.errorText({ kind: 'other', message: 'Unterminated string in JSON' }), 'Couldn’t translate. Try again.');
+assert.strictEqual(L.errorText({ kind: 'busy' }), 'Google is limiting requests. Try again in a few minutes.');
+assert.strictEqual(L.errorText({ kind: 'network' }), 'Couldn’t reach the translation service. Check your connection and try again.');
+assert.strictEqual(L.errorText({ kind: 'timeout' }), 'This took too long. Try again.');
 for (const k of ['secret', 'long', 'empty']) assert.ok(!L.canRetry(k), k);
 assert.ok(L.canRetry('other'));
 console.log('ok errors');

@@ -1,51 +1,101 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <meta charset="utf-8">
-<title>Viết câu tiếng Anh</title>
+<title>Rewrite</title>
 <link rel="stylesheet" href="tokens.css">
 <style>
-  body{width:560px;margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
-  main{padding:14px 16px}
-  header,.bar,.toast,.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  h1{margin:0;font-size:15px;font-weight:500;color:var(--ink)}
+  body{--brand:var(--chat);--ring:var(--chat);width:560px;margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
+  main{padding:16px}
+  header,.bar,.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em;color:var(--chat)}
+  header .ib{color:var(--chat)}
+  header .ib:hover{background:var(--ctint);color:var(--chat)}
+  /* VI → EN as the logo's two speech bubbles: orange source (tail left), blue target (tail right) */
+  .pair{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 6px;border:0;border-radius:6px;background:transparent;white-space:nowrap}
+  .pair:hover{background:var(--soft)}
+  .pair:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent)}
+  .pair .bub{display:inline-grid;place-items:center;min-width:26px;height:20px;padding:0 5px;border-radius:7px 7px 7px 2px;background:var(--org);color:var(--bg);font:700 11px/1 var(--sans);letter-spacing:.02em}
+  .pair .bub.to{border-radius:7px 7px 2px 7px;background:var(--chat)}
+  .pair .to-arrow{color:var(--sub);font-size:12px}
   .field{position:relative;margin-top:10px}
-  textarea{display:block;width:100%;min-height:62px;max-height:122px;padding:8px 44px 8px 10px;resize:none;border:1px solid var(--field);border-radius:8px;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
+  textarea::placeholder{color:color-mix(in srgb,var(--sub) 60%,transparent)}
+  textarea{display:block;width:100%;min-height:62px;max-height:122px;padding:8px 40px 8px 12px;resize:none;border:1px solid var(--field);border-radius:6px;box-shadow:var(--shadow);background:transparent;color:var(--text);font:14px/1.5 var(--sans)}
   #clear{position:absolute;top:4px;right:4px}
   .bar{margin-top:8px}
   #count.over{color:var(--bad)}
-  .result{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
-  .result .head{margin-bottom:6px;color:var(--ink);font-size:12px;font-weight:500}
-  .result.polite .head,.result.polite .pill{color:var(--org)}
-  .result.polite .pill{background:var(--otint)}
-  .en{font-size:16px}
-  .vi{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+  .result{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .result .head{margin-bottom:8px;color:var(--sub);font-size:12px;font-weight:500}
+    .result{border-left:3px solid var(--c)}
+  .result.chat{--c:var(--chat);--ct:var(--ctint)}
+  .result.polite{--c:var(--org);--ct:var(--otint)}
+  .result .head{color:var(--c)}
+  .result .pill{background:var(--ct);color:var(--c);border-color:color-mix(in srgb,var(--c) 30%,transparent)}
+  .en{font-size:15px;font-weight:500;padding-top:4px}
+  .vi{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
   #output.old{opacity:.5}
-  .toast{margin-top:10px;padding:2px 6px 2px 12px;border-radius:8px;background:#0B3B3D;color:#E8F6F6;font-size:13px}
-  .toast button{height:36px;border:0;background:none;color:#85CED1}
-  details{margin-top:14px}
-  summary{padding:6px 0;cursor:pointer;color:var(--ink);font-size:13px;font-weight:500}
-  .item{display:flex;align-items:center;gap:4px;padding:6px 0;border-top:1px solid var(--line)}
-  .open{display:flex;flex:1;min-width:0;align-items:center;gap:6px;padding:0;border:0;background:none;text-align:left;font-weight:400}
-  button.open:hover{background:var(--soft)}
+  details{margin-top:20px}
+  summary{display:flex;align-items:center;gap:8px;padding:4px 0 8px;cursor:pointer;list-style:none;color:var(--text);font-size:14px;font-weight:600}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:'';width:6px;height:6px;margin:0 2px;border:solid var(--chat);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
+  details[open] summary::before{transform:rotate(45deg)}
+  #wipe{margin-left:auto}
+  #wipe .btn{height:28px;padding:0 10px;font-size:12px;box-shadow:none;border-color:transparent;color:var(--sub)}
+  #wipe .btn:hover{color:var(--text);background:var(--soft)}
+  .selbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+  .selbar label{display:flex;align-items:center;gap:8px;cursor:pointer}
+  .selbar input{width:16px;height:16px;margin:0;accent-color:var(--chat)}
+  .selbar.asking{border-color:color-mix(in srgb,var(--bad) 30%,transparent);background:var(--bad-bg)}
+  .selbar .ask{font-weight:500}
+  .selbar .bar{margin:0;gap:6px}
+  #delNote p{margin:0 0 8px}
   .notice{margin-top:10px}
+  #cloud.on{color:var(--chat)}
+  #cloud.wait{color:var(--org)}
+  #syncWrap{position:relative;margin-top:10px}
+  #syncClose{position:absolute;top:8px;right:8px}
+  #more{width:100%}
+  #settings{display:block;width:calc(100% + 32px);height:0;margin:0 -16px -16px;border:0}
+  #settings[hidden]{display:none}
+  /* popup.html?full: the same page in a tab, history paged from the whole sheet */
+  body.full{width:auto}
+  body.full main{max-width:720px;margin:0 auto;padding:32px 16px 48px}
+  .pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+  .pager .btn{height:32px;padding:0 12px}
+  #sheetNote p{margin:0 0 8px}
+  .loading{margin:0 0 8px;animation:pulse 1.2s ease-in-out infinite}
+  .item.sk{height:58px;margin:0 0 8px;border-left-width:1px;background:var(--soft)}
+  @media (prefers-reduced-motion:reduce){.loading{animation:none}}
 </style>
 <main>
   <header>
-    <h1>Viết câu tiếng Anh</h1>
-    <div class="bar" style="margin:0"><button type="button" class="ib" id="speed" title="Tốc độ đọc"></button><span id="gear"></span></div>
+    <h1>Rewrite</h1>
+    <div class="bar" style="margin:0"><button type="button" class="pair" id="pair"></button><button type="button" class="ib" id="cloud" aria-expanded="false" aria-controls="syncWrap"></button><button type="button" class="ib" id="speed" title="Reading speed"></button><span id="gear"></span></div>
   </header>
+  <div id="syncWrap" hidden><span id="syncClose"></span><section id="syncPanel" class="panel"></section></div>
+  <iframe id="settings" title="Settings" hidden></iframe>
+  <div id="home">
   <div id="nokey" class="warn notice" role="alert" hidden></div>
   <div class="field">
-    <textarea id="input" rows="2" aria-label="Câu cần viết lại" placeholder="Gõ tiếng Việt, tiếng Anh hoặc trộn cả hai…"></textarea>
+    <textarea id="input" rows="2" aria-label="Sentence to rewrite" placeholder="Type a sentence…"></textarea>
     <span id="clear"></span>
   </div>
-  <div class="bar"><span id="count" class="small" role="status"></span><button type="button" class="btn m" id="go">Viết lại</button></div>
-  <div id="toast" class="toast" role="status" hidden><span></span><button type="button">Hoàn tác</button></div>
+  <div class="bar"><span id="count" class="small" role="status"></span><button type="button" class="btn m" id="go">Rewrite</button></div>
   <div id="output" aria-live="polite"></div>
   <details open>
-    <summary>Lịch sử</summary>
+    <summary>History <span id="wipe"></span></summary>
+    <div id="selbar" class="selbar" hidden></div>
+    <div id="delNote"></div>
+    <p id="loading" class="small loading" role="status" hidden>Loading history from Google…</p>
+    <div id="sheetNote"></div>
     <div id="history"></div>
+    <nav id="pager" class="pager" aria-label="History pages" hidden>
+      <button type="button" class="btn" id="prev">‹ Previous</button>
+      <span id="pageNo" class="small" aria-live="polite"></span>
+      <button type="button" class="btn" id="next">Next ›</button>
+    </nav>
+    <button type="button" class="btn" id="more">See all history</button>
   </details>
+  </div>
 </main>
 <script src="lib.js"></script>
 <script src="ui.js"></script>

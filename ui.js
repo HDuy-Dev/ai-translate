@@ -9,6 +9,11 @@
     x: 'M18 6 6 18M6 6l12 12',
     trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
     chevron: 'm9 6 6 6-6 6',
+    cloud: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z',
+    cloudOff: 'm2 2 20 20M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07',
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+    eyeOff: 'M10.7 5.1A10 10 0 0 1 22 12a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20',
+    swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
     settings: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0M16 4v4M8 10v4M18 16v4',
   };
   function icon(name) {
@@ -32,11 +37,8 @@
     return node;
   }
 
-  const englishVoice = () => new Promise(resolve => {
-    const pick = () => {
-      const en = speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang));
-      return en.find(v => v.localService && /en[-_]US/i.test(v.lang)) || en.find(v => v.localService) || en[0];
-    };
+  const voiceFor = lang => new Promise(resolve => {
+    const pick = () => pickVoice(speechSynthesis.getVoices(), lang);
     if (speechSynthesis.getVoices().length) return resolve(pick());
     const done = () => { speechSynthesis.removeEventListener('voiceschanged', done); resolve(pick()); };
     speechSynthesis.addEventListener('voiceschanged', done);
@@ -45,10 +47,11 @@
 
   let speaking = 0;
   const stopSpeaking = () => { speaking++; globalThis.speechSynthesis?.cancel(); };
-  async function speak(text) {
+  // lang: the text's language.
+  async function speak(text, lang) {
     stopSpeaking();
     const mine = speaking;
-    const voice = await englishVoice();
+    const voice = await voiceFor(lang || 'en'); // entries from before languages were stored are English
     if (!voice) return false;
     const { rate = 1 } = await chrome.storage.local.get('rate').catch(() => ({}));
     if (mine !== speaking) return true;
@@ -60,9 +63,9 @@
 
   const iconButton = (name, label, onclick, cls = 'ib') => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick }, icon(name));
 
-  function speakButton(getText, label) {
+  function speakButton(getText, label, lang) {
     const btn = iconButton('volume', label, async () => {
-      if (!(await speak(getText()))) { btn.disabled = true; btn.title = 'Máy chưa có giọng đọc tiếng Anh'; }
+      if (!(await speak(getText(), lang))) { btn.disabled = true; btn.title = 'No voice for this language on this device'; }
     }, 'ib p');
     return btn;
   }
@@ -85,11 +88,107 @@
     const btn = iconButton('copy', label, async () => {
       if (!(await copyText(getText()))) return;
       btn.replaceChildren(icon('check'), status);
-      status.textContent = 'Đã sao chép';
+      status.textContent = 'Copied';
       setTimeout(() => { status.textContent = ''; btn.replaceChildren(icon('copy'), status); }, 1500);
     });
     btn.append(status);
     return btn;
+  }
+
+  // One history entry (popup and its full-page tab), kept short: the result (in `to`) and the source (in `from`), one line each.
+  // Clicking unfolds it in place; a rewrite then shows the full source and both versions, A1 and A2/B1.
+  // pick: { checked, onCheck } shows a checkbox (select mode); onDelete adds a trash button.
+  function historyRow(item, { pick, onDelete } = {}) {
+    const rewrite = item.type === 'rewrite';
+    const { from = '', to = '' } = item.result;
+    const result = rewrite ? item.result.chat.text : item.result.translation;
+    const tools = text => el('div', { class: 'acts' }, speakButton(() => text, 'Read aloud', to), copyButton(() => text, 'Copy'));
+    const versions = rewrite ? [['chat', 'A1', item.result.chat], ...(item.result.polite ? [['polite', 'A2/B1', item.result.polite]] : [])] : [];
+    const open = el('button', { type: 'button', class: 'open', 'aria-expanded': 'false', title: 'Show all',
+      onclick: () => open.setAttribute('aria-expanded', row.classList.toggle('full')) },
+      el('span', { class: 'en1', lang: to }, rewrite && el('span', { class: 'pill chat' }, 'A1'), result),
+      el('span', { class: 'sub vi1', lang: from }, item.source));
+    const box = pick && el('input', { type: 'checkbox', class: 'pick', 'aria-label': 'Select: ' + result, onchange: e => pick.onCheck(e.target.checked) });
+    if (box) box.checked = pick.checked;
+    const top = tools(result);
+    // Delete asks in the entry itself: its buttons turn into "Delete this entry?  [Delete] [Cancel]" until answered.
+    if (onDelete) {
+      const del = iconButton('trash', 'Delete this entry', () => {
+        const kept = [...top.childNodes];
+        const back = () => { row.classList.remove('asking'); top.onkeydown = null; top.replaceChildren(...kept); del.focus(); };
+        const cancel = el('button', { type: 'button', class: 'btn s', onclick: back }, 'Cancel');
+        const yes = el('button', { type: 'button', class: 'btn s danger', onclick: async () => {
+          yes.disabled = cancel.disabled = true;
+          yes.textContent = 'Deleting…';
+          if (!(await onDelete())) back(); // failed: the reason shows above the list, the entry stays
+        } }, 'Delete');
+        row.classList.add('asking');
+        top.onkeydown = e => { if (e.key === 'Escape' && !cancel.disabled) back(); };
+        top.replaceChildren(el('span', { class: 'ask', role: 'alert' }, 'Delete this entry?'), yes, cancel);
+        cancel.focus();
+      }, 'ib del');
+      top.append(del);
+    }
+    const row = el('div', { class: rewrite ? 'item rw' : 'item' },
+      el('div', { class: 'top' }, box, open, top),
+      rewrite && el('div', { class: 'detail' }, ...versions.map(([kind, level, v]) => el('div', { class: 'ver' },
+        el('div', { class: 'grow' }, el('span', { class: 'en1', lang: to }, el('span', { class: 'pill ' + kind }, level), v.text),
+          el('span', { class: 'sub vi1', lang: from }, v.meaning)),
+        tools(v.text)))));
+    return row;
+  }
+
+  // Google sync card, shared by the popup and the options page so both say the same thing.
+  // onState(sheet, waiting) lets the popup colour its cloud button.
+  function mountSync(panel, onState = () => {}) {
+    let note = null;
+    let confirming = false;
+    const button = (label, onclick, cls = 'btn') => el('button', { type: 'button', class: cls, onclick }, label);
+    async function draw() {
+      const { sheet, sheetQueue = [], sheetError } = await chrome.storage.local.get(['sheet', 'sheetQueue', 'sheetError']);
+      const waiting = sheet ? sheetQueue.length : 0;
+      const lastError = sheetError && syncErrorText(sheetError);
+      const shown = note || (lastError && { tone: 'bad', text: lastError });
+      onState(sheet, waiting);
+      panel.classList.toggle('on', !!sheet);
+      const about = el('p', { class: 'sub' }, 'Your history, settings and API key are kept in a Google Sheets file in your own Google Drive, not on our servers. Don\'t share it: it holds your API key.');
+      const noteEl = shown?.text ? el('p', { class: shown.tone === 'bad' ? 'bad' : 'sub', role: shown.tone === 'bad' ? 'alert' : 'status' }, shown.text) : '';
+      if (!sheet) return panel.replaceChildren(el('h2', {}, icon('cloudOff'), 'Not synced'), about,
+        sheetQueue.length ? el('p', { class: 'sub' }, `${sheetQueue.length} entries will be saved when you sign in.`) : '', noteEl,
+        el('div', { class: 'bar' }, button('Sign in with Google', connect, 'btn m')));
+      const cancel = button('Cancel', () => { confirming = false; draw(); });
+      panel.replaceChildren(
+        el('h2', {}, icon('cloud'), 'Synced with Google'),
+        el('p', { class: 'sub' }, 'Account: ', el('span', { class: 'who' }, sheet.email)),
+        about,
+        waiting ? el('p', { class: 'warn' }, `${waiting} entries not saved yet. Retrying every minute.`) : '',
+        noteEl,
+        ...(confirming
+          ? [el('p', { class: 'warn', role: 'alert' }, 'Disconnect? History on this device will be cleared and new history won\'t be saved. The file stays in your Drive; connecting again picks it up.'),
+            el('div', { class: 'bar' }, button('Disconnect', disconnect, 'btn danger'), cancel)]
+          : [el('div', { class: 'bar' },
+            el('a', { class: 'btn m', href: sheet.url, target: '_blank', rel: 'noreferrer' }, 'Open file'),
+            waiting ? button('Sign in again', connect) : '',
+            button('Disconnect', () => { confirming = true; note = null; draw(); }))]));
+      if (confirming) cancel.focus();
+    }
+    // In the popup the Google window may close it; the service worker finishes and the next open redraws.
+    async function connect() {
+      note = { text: 'Opening Google sign-in…' }; // replaces any old error until this attempt ends
+      draw();
+      const r = await chrome.runtime.sendMessage({ type: 'connectSheet' });
+      const text = r.ok ? null : syncErrorText(r.error.message);
+      note = text ? { tone: 'bad', text } : { text: '' };
+      draw();
+    }
+    async function disconnect() {
+      await chrome.runtime.sendMessage({ type: 'disconnectSheet' });
+      confirming = false;
+      note = { text: 'Disconnected. The file is still in your Drive.' };
+      draw();
+    }
+    chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.sheet || c.sheetQueue || c.sheetError)) draw(); });
+    draw();
   }
 
   let fontsLoaded = false;
@@ -111,7 +210,7 @@
     }
   }
 
-  const api = { splitSentences, icon, el, speak, stopSpeaking, iconButton, speakButton, copyButton, loadFonts };
+  const api = { splitSentences, icon, el, speak, stopSpeaking, iconButton, speakButton, copyButton, historyRow, mountSync, loadFonts };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();

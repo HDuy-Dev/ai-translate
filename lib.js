@@ -8,7 +8,7 @@
     /(?<!\S)(?=\S*\d)(?=\S*[A-Za-z])\S{20,}/g, // long mixed letter+digit run
   ];
   const hasSecret = text => SECRET.some(re => text.search(re) !== -1);
-  const maskSecrets = text => SECRET.reduce((t, re) => t.replace(re, '[ẩn]'), text);
+  const maskSecrets = text => SECRET.reduce((t, re) => t.replace(re, '[hidden]'), text);
 
   // Mask before cutting, so a token on the window edge cannot leak its tail.
   function contextAround(before, selected, after) {
@@ -28,6 +28,16 @@
     return [item, ...rest].filter(x => x.type !== item.type || ++same <= 30);
   }
 
+  // Several history lists as one, newest first. An entry and its own sheet row share type, source and time:
+  // the first list's copy is kept (pass the local one first, it has the full result).
+  // One entry and its sheet row(s) share this key; selection and delete use it too.
+  const historyKey = x => `${x.type}|${x.source}|${x.time}`;
+  function mergeHistory(...lists) {
+    const seen = new Set();
+    return lists.flat().filter(x => { const k = historyKey(x); return !seen.has(k) && seen.add(k); })
+      .sort((a, b) => b.time - a.time);
+  }
+
   function placeBox(rect, box, view) {
     const left = Math.max(8, Math.min(rect.left, view.w - box.w - 8));
     let top = rect.bottom + 6;
@@ -38,23 +48,94 @@
   function errorKind(status, message = '') {
     if (message === 'NO_KEY') return 'nokey';
     if (status === 429) return 'quota';
-    if (status === 403 || (status === 400 && /api.?key/i.test(message))) return 'badkey';
+    if (status === 503) return 'overloaded';
+    if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(message))) return 'badkey';
     return 'other';
   }
 
   function errorText({ kind, message = '' }) {
     const wait = /retry in ([\d.]+)s/i.exec(message);
     return {
-      secret: 'Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng.',
-      long: 'Đoạn quá dài.',
-      empty: 'Chưa có nội dung.',
-      nokey: 'Nhập key Gemini để dùng tính năng này.',
-      badkey: 'Key không hợp lệ.',
-      busy: 'Google đang tạm giới hạn, thử lại sau ít phút.',
-      network: 'Không kết nối được dịch vụ dịch. Kiểm tra mạng rồi thử lại.',
-      timeout: 'Quá thời gian chờ, thử lại.',
-      quota: wait ? `Hết lượt miễn phí, thử lại sau ${Math.ceil(wait[1])} giây.` : 'Hết lượt miễn phí, thử lại sau.',
-    }[kind] || 'Không dịch được, thử lại.';
+      secret: 'Not sent: this looks like a password, key or private address.',
+      long: 'Text is too long.',
+      empty: 'Nothing to translate yet.',
+      nokey: 'Add an API key to use this feature.',
+      badkey: 'This key isn\'t valid.',
+      busy: 'Google is limiting requests. Try again in a few minutes.',
+      network: 'Couldn’t reach the translation service. Check your connection and try again.',
+      timeout: 'This took too long. Try again.',
+      overloaded: 'The AI models are busy right now. Try again in a moment.',
+      quota: wait ? `Free quota used up. Try again in ${Math.ceil(wait[1])} seconds.` : 'Free quota used up. Try again later.',
+    }[kind] || 'Couldn’t translate. Try again.';
+  }
+
+  // Google sign-in/Sheets failures in plain words; null when the user just closed the window.
+  function syncErrorText(message = '') {
+    if (/NO_DRIVE_SCOPE|insufficient authentication scopes/i.test(message))
+      return 'You didn’t allow saving to Google Drive. Sign in again and tick "See, edit, create… Google Drive files" to sync.';
+    if (/did not approve|cancel|closed|access_denied/i.test(message)) return null;
+    if (/WRONG_ACCOUNT/.test(message))
+      return 'You picked a different Google account. Sign in with the account you sync with, or disconnect to switch accounts.';
+    if (/interaction.required|login_required|consent_required|HTTP 401|invalid authentication/i.test(message)) return 'Sign in to Google again.';
+    if (/failed to fetch|network|timeout|abort/i.test(message)) return 'Couldn’t reach Google. Check your connection and try again.';
+    if (/HTTP 403|permission/i.test(message)) return 'Google denied access. Try signing in again.';
+    return 'Couldn’t reach Google. Try again.';
+  }
+
+  // Languages the user can pick. code: what Google Translate takes; name: in the language itself, so anyone finds theirs.
+  const LANGS = [['vi', 'Tiếng Việt'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文 (简体)'],
+    ['zh-TW', '中文 (繁體)'], ['th', 'ไทย'], ['id', 'Bahasa Indonesia'], ['hi', 'हिन्दी'], ['fr', 'Français'],
+    ['de', 'Deutsch'], ['es', 'Español'], ['pt', 'Português'], ['it', 'Italiano'], ['ru', 'Русский'], ['ar', 'العربية']];
+  const baseLang = tag => String(tag || '').toLowerCase().split(/[-_]/)[0];
+  const sameLang = (a, b) => !!baseLang(a) && baseLang(a) === baseLang(b);
+  // Closest code in LANGS for a browser or Google tag ('pt-BR' → 'pt', 'zh-HK' → 'zh-CN'), or null.
+  const langCode = tag => {
+    const t = String(tag || '').replace('_', '-').toLowerCase();
+    return (LANGS.find(([c]) => c.toLowerCase() === t) || LANGS.find(([c]) => sameLang(c, t)))?.[0] || null;
+  };
+  // Name of any language code in `inLang` ('ja' in 'vi' → 'Tiếng Nhật'); the code itself if unknown.
+  const langName = (code, inLang = 'en') => {
+    try { return new Intl.DisplayNames([inLang], { type: 'language' }).of(code) || code; } catch { return code; }
+  };
+  // Two features, each with its own languages:
+  // selection: translateFrom ('auto' = detect, or a code) → translateTo;
+  // rewrite: writeFrom (the box may mix it with writeTo) → writeTo, with each version's meaning in writeFrom.
+  // Until the user picks, they follow the browser's language.
+  const LANG_KEYS = ['translateFrom', 'translateTo', 'writeFrom', 'writeTo'];
+  function defaultLangs(uiLang) {
+    const mine = langCode(uiLang) || 'en';
+    return { translateFrom: 'auto', translateTo: mine, writeFrom: mine, writeTo: sameLang(mine, 'en') ? 'vi' : 'en' };
+  }
+  // Where a selection already in translateTo goes instead: the chosen source, else the browser's language, else English
+  // (Vietnamese when translating to English).
+  function backLang({ translateFrom, translateTo }, uiLang) {
+    if (translateFrom !== 'auto') return translateFrom;
+    const mine = langCode(uiLang) || 'en';
+    if (!sameLang(mine, translateTo)) return mine;
+    return sameLang(translateTo, 'en') ? 'vi' : 'en';
+  }
+  async function getLangs() {
+    const ui = globalThis.chrome?.i18n?.getUILanguage?.() || globalThis.navigator?.language;
+    const stored = await chrome.storage.local.get(LANG_KEYS);
+    const langs = { ...defaultLangs(ui), ...Object.fromEntries(LANG_KEYS.filter(k => stored[k]).map(k => [k, stored[k]])) };
+    return { ...langs, back: backLang(langs, ui) };
+  }
+
+  // AI models, tried in this order; one whose service has no key is skipped. Users never pick: they only add keys.
+  // 'groq:' before an id is a Groq model (free tier), otherwise a Gemini one.
+  const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'groq:openai/gpt-oss-120b', 'groq:openai/gpt-oss-20b'];
+  const providerOf = model => (model.startsWith('groq:') ? 'groq' : 'gemini');
+  const modelId = model => model.replace(/^groq:/, '');
+
+  // macOS novelty and robotic (Eloquence) voices: on the list next to the good ones, often first, and awful to listen to.
+  const BAD_VOICES = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Wobble|Fred|Good News|Jester|Junior|Kathy|Organ|Superstar|Ralph|Trinoids|Whisper|Zarvox|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/;
+  // The best-sounding voice for lang: a downloaded high-quality one (Premium, Enhanced, Natural), then Chrome's Google
+  // voices, then a plain on-device one; never a novelty voice while another exists. The exact variant (en-US) wins ties.
+  function pickVoice(voices, lang) {
+    const want = sameLang(lang, 'en') ? 'en-us' : String(lang).toLowerCase();
+    const score = v => (/premium|enhanced|natural|neural/i.test(v.name) ? 8 : /^Google/.test(v.name) ? 4 : v.localService ? 2 : 0)
+      + (v.lang.replace('_', '-').toLowerCase() === want ? 1 : 0) - (BAD_VOICES.test(v.name) ? 16 : 0);
+    return voices.filter(v => sameLang(v.lang, lang)).sort((a, b) => score(b) - score(a))[0];
   }
 
   // Retrying the same input cannot fix these.
@@ -63,7 +144,8 @@
   // The service worker can be killed mid-request, leaving 'loading' behind forever.
   const isStale = (state, now) => state.status === 'loading' && now - state.startedAt > 30000;
 
-  const api = { hasSecret, maskSecrets, checkText, addHistory, placeBox, errorKind, errorText, canRetry, isStale, contextAround };
+  const api = { hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
+    LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();
