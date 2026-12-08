@@ -43,4 +43,4 @@ Text is never sent while you only browse: nothing leaves the page until you sele
 
 ## Contact
 
-Questions: open an issue at <YOUR SUPPORT URL> or email <YOUR SUPPORT EMAIL>.
+Questions: open an issue at https://github.com/HDuy-Dev/ai-translate/issues or email lhduy.dev@gmail.com.

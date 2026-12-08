@@ -79,7 +79,9 @@ Translate text the user selects on web pages and rewrite sentences the user type
 - Everything else: No.
 - Tick all three certifications (not sold, not used for unrelated purposes, not used for creditworthiness).
 
-**Privacy policy URL:** host `docs/privacy.md` publicly (GitHub Pages, Gist, Notion…) and paste the link. Fill in the contact line first.
+**Privacy policy URL:** https://github.com/HDuy-Dev/ai-translate/blob/main/docs/privacy.md
+
+**Support URL:** https://github.com/HDuy-Dev/ai-translate/issues · **Contact email:** lhduy.dev@gmail.com
 
 ## To do before Submit
 
@@ -90,6 +92,6 @@ Translate text the user selects on web pages and rewrite sentences the user type
    `drive.file` and `email` are non-sensitive scopes, so no security assessment is needed, but Google asks for a
    home page + privacy policy link + verified domain if you put a logo on the consent screen.
 3. **Icon:** own artwork (`promo/src/AppIcon.tsx`), no attribution needed.
-4. `manifest.json`: `action.default_title` is still "Rewrite"; bump `version` on every upload.
+4. `manifest.json`: bump `version` on every upload.
 5. The video has its own soundtrack (synthesised in `promo/sound.mjs`, no licence needed).
 6. One-time 5 USD developer registration fee if the account is not registered yet.
