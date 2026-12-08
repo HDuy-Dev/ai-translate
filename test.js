@@ -274,6 +274,24 @@ console.log('ok lib');
     Object.assign(chrome.storage.local.m, { writeFrom: 'vi', writeTo: 'en' });
     globalThis.fetch = before;
   }
+  {
+    const before = globalThis.fetch, mode = chrome.storage.local.m.mode;
+    const item = { type: 'translate', source: 'Pushed back.', time: Date.parse('2026-12-08T00:00:00Z'), result: { from: 'en', to: 'vi', translation: 'Bị dời.' } };
+    const back = B.itemOf(B.rowOf(item));
+    assert.deepStrictEqual([back.type, back.result.translation, back.result.from], ['translate', 'Bị dời.', 'en']);
+    globalThis.fetch = async () => reply([[['Bị dời.', 'Pushed back.']], null, 'en']);
+    chrome.storage.local.m.mode = 'direct';
+    await B.translateText('Pushed back.');
+    const s = chrome.storage.session.m.translate;
+    assert.deepStrictEqual([s.status, s.result.translation], ['done', 'Bị dời.']);
+    assert.strictEqual(chrome.storage.session.m.history[0].type, 'translate');
+    globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => null });
+    await B.translateText('Pushed back again.');
+    assert.deepStrictEqual([chrome.storage.session.m.translate.status, chrome.storage.session.m.translate.error.kind], ['error', 'busy']);
+    console.log('ok popup translate');
+    if (mode === undefined) delete chrome.storage.local.m.mode; else chrome.storage.local.m.mode = mode;
+    globalThis.fetch = before;
+  }
   // Google Sheets: connect makes a sheet + header, each entry appends one RAW row, a 401 renews the token silently,
   // a failed row waits in sheetQueue and goes out with the next one
   {

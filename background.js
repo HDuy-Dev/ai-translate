@@ -253,29 +253,41 @@ async function translate({ text, context = '', title = '', mode }) {
   } catch (e) { return { error: googleErrorOf(e) }; }
 }
 
-let latest = 0;
-async function rewrite(input) {
+let latest = 0; // one monotonic counter for every slot, so a newer job is never mistaken for an older one
+// Popup jobs (rewrite, translate): state lives in session[slot] so the popup can close and reopen mid-request.
+async function runJob(slot, input, max, work, type) {
   const requestId = (latest = Math.max(Date.now(), latest + 1));
   const base = { input, requestId, startedAt: Date.now() };
   // Drop the answer if a newer request started or the popup cleared this one.
   const finish = async patch => {
-    const { rewrite: now } = await chrome.storage.session.get('rewrite');
+    const { [slot]: now } = await chrome.storage.session.get(slot);
     if (now?.requestId !== requestId) return false;
-    await chrome.storage.session.set({ rewrite: { ...base, ...patch } });
+    await chrome.storage.session.set({ [slot]: { ...base, ...patch } });
     return true;
   };
-  await chrome.storage.session.set({ rewrite: { ...base, status: 'loading' } });
+  await chrome.storage.session.set({ [slot]: { ...base, status: 'loading' } });
   try {
-    const blocked = checkText(input, 500);
+    const blocked = checkText(input, max);
     if (blocked) return await finish({ status: 'error', error: { kind: blocked, message: '' } });
-    const langs = await getLangs();
-    const key = `rw|${langs.writeFrom}|${langs.writeTo}|${input}`;
-    const result = cache.get(key) || remember(key, await ai(
-      rewritePrompt(input, langs), REWRITE_SCHEMA, ['kind', 'chat.sentence', 'chat.meaning', 'polite.sentence', 'polite.meaning'])
-      .then(({ j }) => rewriteResult(j, langs)));
-    if (await finish({ status: 'done', result })) await record('rewrite', input, result);
-  } catch (e) { await finish({ status: 'error', error: errorOf(e) }); }
+    const result = await work(input, await getLangs());
+    if (await finish({ status: 'done', result })) await record(type, input, result);
+  } catch (e) { await finish({ status: 'error', error: e.kind ? e : errorOf(e) }); } // work may throw an already-classified error
 }
+
+const rewrite = input => runJob('rewrite', input, 500, (input, langs) => {
+  const key = `rw|${langs.writeFrom}|${langs.writeTo}|${input}`;
+  return cache.get(key) || ai(rewritePrompt(input, langs), REWRITE_SCHEMA,
+    ['kind', 'chat.sentence', 'chat.meaning', 'polite.sentence', 'polite.meaning'])
+    .then(({ j }) => remember(key, rewriteResult(j, langs)));
+}, 'rewrite');
+
+const translateText = input => runJob('translate', input, 1000, async input => {
+  const { mode = 'context' } = await chrome.storage.local.get('mode');
+  const res = await translate({ text: input, mode });
+  if (res.error) throw res.error;
+  if (res.blocked) throw { kind: res.blocked, message: '' };
+  return res;
+}, 'translate');
 
 // ---------- Google Sheets: a sheet in the user's own Drive (drive.file scope: only files this extension made) ----------
 // launchWebAuthFlow, not getAuthToken: getAuthToken only works in Google Chrome, this works in every Chromium browser.
@@ -377,7 +389,9 @@ const toSheet = item => (sheetWriting = sheetWriting.then(async () => {
 // The language codes come back too, so a pulled entry is read aloud in its own language.
 const itemOf = ([time, type, source, from, to, text, meaning, politeText, politeMeaning]) => {
   const langs = { ...(from && { from }), ...(to && { to }) };
-  return { type, source, time: Date.parse(time), result: { chat: { text, meaning }, polite: { text: politeText, meaning: politeMeaning }, ...langs } };
+  const result = type === 'translate' ? { translation: text }
+    : { chat: { text, meaning }, polite: { text: politeText, meaning: politeMeaning } };
+  return { type, source, time: Date.parse(time), result: { ...result, ...langs } };
 };
 // shortcut: reads the whole sheet each time; fine for a personal log, read only the tail if it grows past ~50k rows
 // While it reads, session.sheetLoading holds the start time so the popup can say it is loading
@@ -386,7 +400,7 @@ async function sheetItems(sheet) {
   await chrome.storage.session.set({ sheetLoading: Date.now() });
   const { values = [] } = await googleCall(`${SHEETS}/${sheet.id}/values/A2:I`)
     .finally(() => chrome.storage.session.remove('sheetLoading'));
-  return values.map(itemOf).filter(x => x.source && x.type === 'rewrite'); // old 'select' rows stay in the sheet, hidden
+  return values.map(itemOf).filter(x => x.source && (x.type === 'rewrite' || x.type === 'translate')); // old 'select' rows stay in the sheet, hidden
 }
 // Everything for the full-page view: every row of the sheet plus this session's entries, newest first, not capped.
 async function fullHistory() {
@@ -565,6 +579,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     const fail = e => send({ error: errorOf(e) });
     if (msg.type === 'translate') translate(msg).then(send, fail);
     else if (msg.type === 'rewrite') { rewrite(msg.input).catch(e => console.warn('rewrite', e)); send({ ok: true }); }
+    else if (msg.type === 'translateText') { translateText(msg.input).catch(e => console.warn('translate', e)); send({ ok: true }); }
     else if (msg.type === 'checkKey') checkKey(msg.key, msg.provider).then(send, fail);
     else if (msg.type === 'connectSheet') connectSheet().then(send, fail);
     else if (msg.type === 'disconnectSheet') disconnectSheet().then(send, fail);
@@ -587,5 +602,5 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     if (reason === 'install' && !(await chrome.storage.local.get('apiKey')).apiKey) chrome.runtime.openOptionsPage();
   });
 }
-if (typeof module !== 'undefined') module.exports = { parse, parseLite, parseGemini, parseChat, jsonSchema, buildPrompt, rewritePrompt, rewriteResult, parseIpa, translate, rewrite, connectSheet, disconnectSheet, deleteHistory, toSheet, pullSheet, fullHistory, rowOf,
+if (typeof module !== 'undefined') module.exports = { parse, parseLite, parseGemini, parseChat, jsonSchema, buildPrompt, rewritePrompt, rewriteResult, parseIpa, translate, rewrite, connectSheet, disconnectSheet, deleteHistory, toSheet, pullSheet, fullHistory, rowOf, itemOf, translateText,
   mergeSettings, syncSettings, settingsChanged };
