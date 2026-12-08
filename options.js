@@ -1,4 +1,6 @@
 const $ = id => document.getElementById(id);
+// A success message clears itself after a moment; any newer message cancels that.
+const fade = (status, ok) => { clearTimeout(status.fade); if (ok) status.fade = setTimeout(() => { status.textContent = ''; }, 1000); };
 loadFonts();
 
 // options.html#rewrite (or #translate, #key, #sync) shows only that part, as the popup opens it from a button; no hash shows all.
@@ -14,8 +16,9 @@ showPart();
 function keyForm({ form, input, eye: eyeSlot, status, save, storeKey, provider }) {
   const say = (text, tone = 'ok') => {
     status.textContent = text;
-    status.className = tone === 'ok' ? 'sub' : tone; // .warn / .bad boxes from tokens.css
-    status.setAttribute('role', tone === 'ok' ? 'status' : 'alert');
+    status.className = tone === 'ok' ? 'sub' : tone; // .good / .warn / .bad boxes from tokens.css
+    status.setAttribute('role', tone === 'warn' || tone === 'bad' ? 'alert' : 'status');
+    fade(status, tone === 'good');
   };
   const eye = iconButton('eye', 'Show key', () => {
     const show = input.type === 'password';
@@ -25,14 +28,31 @@ function keyForm({ form, input, eye: eyeSlot, status, save, storeKey, provider }
     eye.setAttribute('aria-label', eye.title);
   });
   eyeSlot.append(eye);
-  const show = () => chrome.storage.local.get(storeKey).then(o => { input.value = o[storeKey] || ''; });
+  // A stored key is locked behind an Edit button; with no key (or while editing) the field is open and the button saves.
+  let saved = '', editing = false;
+  const mode = () => {
+    const locked = !!saved && !editing;
+    input.readOnly = locked;
+    save.textContent = locked ? 'Edit' : 'Save';
+    save.classList.toggle('m', !locked); // Edit is a secondary button
+    save.disabled = !locked && !saved && !input.value.trim();
+  };
+  const show = () => chrome.storage.local.get(storeKey).then(o => { input.value = saved = o[storeKey] || ''; editing = false; mode(); });
   show();
-  input.oninput = () => say(''); // an old verdict no longer matches what is typed
+  input.oninput = () => { say(''); mode(); }; // an old verdict no longer matches what is typed
   form.onsubmit = async e => {
     e.preventDefault();
+    if (input.readOnly) {
+      editing = true;
+      mode();
+      return input.select();
+    }
     const key = input.value.trim();
     if (!key) {
       await chrome.storage.local.remove(storeKey);
+      saved = '';
+      editing = false;
+      mode();
       return say('Key removed. Models that need it are skipped.');
     }
     save.disabled = true;
@@ -41,7 +61,10 @@ function keyForm({ form, input, eye: eyeSlot, status, save, storeKey, provider }
     save.disabled = false;
     if (r.error?.kind === 'badkey') return say('This key isn\'t valid, so it wasn\'t saved. Check it and try again.', 'bad');
     await chrome.storage.local.set({ [storeKey]: key });
-    if (r.ok) say('Saved. Key works ✓');
+    saved = key;
+    editing = false;
+    mode();
+    if (r.ok) say('Saved. Key works ✓', 'good');
     else if (r.error.kind === 'quota') say('Saved. The key is valid but out of free quota for now.', 'warn');
     else say('Saved, but the key couldn\'t be checked right now (network or service error).', 'warn');
   };
@@ -62,12 +85,16 @@ function langPair(fromId, toId, statusId) {
   const from = $(fromId), to = $(toId), status = $(statusId);
   const save = async () => {
     const same = sameLang(from.value, to.value);
+    fade(status, false);
     [from, to].forEach(s => s.setAttribute('aria-invalid', same));
-    status.className = same ? 'small status bad' : 'small status';
+    status.className = 'small status';
+    void status.offsetWidth; // restart the .good pop when saving again
+    status.className = same ? 'small status bad' : 'small status good';
     status.setAttribute('role', same ? 'alert' : 'status');
     if (same) return void (status.textContent = 'Pick two different languages.');
     await chrome.storage.local.set({ [fromId]: from.value, [toId]: to.value });
     status.textContent = 'Saved.';
+    fade(status, true);
   };
   from.onchange = to.onchange = save;
   return save;

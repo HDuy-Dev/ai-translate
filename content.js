@@ -8,6 +8,7 @@ const style = el('style');
 style.textContent = `:where(.card){background:Canvas;color:CanvasText;border:1px solid;border-radius:12px;font:14px/1.5 system-ui}
 .card{position:absolute;z-index:2147483647;display:flex;flex-direction:column;
   width:min(320px,calc(100vw - 16px));max-height:min(420px,80vh);box-shadow:var(--shadow-lg)}
+.card.wide{width:min(480px,calc(100vw - 16px))}
 .body{overflow:auto;padding:12px 14px 10px;min-height:0}
 .foot{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 4px 14px;border-top:1px solid var(--line)}
 .head{display:flex;align-items:center;gap:6px;padding:0 14px 10px}
@@ -23,7 +24,11 @@ style.textContent = `:where(.card){background:Canvas;color:CanvasText;border:1px
 .lang[aria-invalid=true],.key input[aria-invalid=true]{border-color:var(--bad)}
 .key .err{color:var(--bad)}
 .main{font-size:15px;margin-top:4px}
-.main.sentence{font-size:14px}`;
+.main.sentence{font-size:14px}
+.src{white-space:pre-line}
+.blk+.blk{margin-top:4px}
+.blk.li{position:relative;padding-left:1em}
+.blk.li::before{content:'•';position:absolute;left:.15em}`;
 const body = el('div', { class: 'body' });
 const toggle = el('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': 'false' }, '✨ In context', el('span', { class: 'tr' }));
 const gear = iconButton('settings', 'Settings', () => send({ type: 'openOptions' }).catch(showFailure));
@@ -72,6 +77,7 @@ new ResizeObserver(() => place()).observe(box);
 
 function show(...nodes) {
   body.replaceChildren(...nodes.filter(Boolean));
+  box.classList.toggle('wide', (selected?.text.length || 0) > 90); // long passages get more width, less scrolling
   body.scrollTop = 0;
   place();
 }
@@ -126,10 +132,13 @@ function showFailure(error) {
 function showResult(r) {
   const long = text => text.length > 90;
   const text = selected.text;
-  const translation = () => r.translation;
+  // shortcut: numbered lists also get bullets; read the list's counters if numbers matter.
+  const f = formatTranslation(selected.blocks, r.translation);
+  const plain = f ? f.text : r.translation;
+  const translation = () => plain;
   const ipa = r.ipa ? el('span', { class: 'ipa' }, r.ipa) : null;
   const nodes = [];
-  const source = el('div', { class: 'sub' + (long(text) ? ' clamp' : ''), lang: r.from || '' }, text);
+  const source = el('div', { class: 'sub src' + (long(text) ? ' clamp' : ''), lang: r.from || '' }, text);
   const more = long(text) && el('button', { type: 'button', class: 'link', onclick: () => {
     more.textContent = source.classList.toggle('clamp') ? 'Show more' : 'Show less';
     place();
@@ -137,7 +146,8 @@ function showResult(r) {
   nodes.push(
     el('div', { class: 'row' }, el('div', { class: 'grow' }, source, more || null, ipa), speakButton(() => text, 'Read the original aloud', r.from)),
     el('div', { class: 'row' },
-      el('div', { class: 'grow main' + (r.translation.trim().split(/\s+/).length > 3 ? ' sentence' : ''), lang: r.to }, r.translation),
+      el('div', { class: 'grow main' + (plain.trim().split(/\s+/).length > 3 ? ' sentence' : ''), lang: r.to },
+        ...(f ? f.blocks.map(b => el('div', { class: b.li ? 'blk li' : 'blk' }, ...b.parts.map(([t, bold]) => bold ? el('b', {}, t) : t))) : [plain])),
       speakButton(translation, 'Read the translation aloud', r.to), copyButton(translation, 'Copy translation')));
   for (const { pos, terms } of r.dict || []) nodes.push(el('div', { class: 'sub' }, el('span', { class: 'pill' }, pos), terms.join(', ')));
   if (r.note) nodes.push(el('div', { class: 'sub' }, r.note));
@@ -165,8 +175,9 @@ async function run() {
   toggle.setAttribute('aria-checked', effectiveMode() === 'context');
   show(el('div', { class: 'sk', style: 'width:40%' }), el('div', { class: 'sk', style: 'width:85%;height:18px' }), el('div', { class: 'sk', style: 'width:60%' }));
   try {
-    const { text, context, title } = selected;
-    const r = await send({ type: 'translate', text, context, title, mode: effectiveMode() });
+    const { blocks, context, title } = selected;
+    // Plain text only goes out; layout and bold are put back from `blocks` when the answer comes.
+    const r = await send({ type: 'translate', text: sourceLines(blocks), context, title, mode: effectiveMode() });
     if (id !== seq) return; // stale answer
     if (r.blocked) return show(el('div', { class: 'warn', role: 'alert' },
       r.blocked === 'long' ? 'Text is too long (1000 characters max).' : errorText({ kind: r.blocked })));
@@ -205,6 +216,40 @@ function contextOf(sel) {
   return contextAround(before.toString(), range.toString(), after.toString());
 }
 
+// The selection as blocks (paragraph, list item, line after <br>) with their bold phrases, as the page renders them.
+function blocksOf(range) {
+  const blocks = [];
+  let cur = null, last = null, run = false;
+  const start = range.commonAncestorContainer;
+  const walker = document.createTreeWalker(start.nodeType === 1 ? start : start.parentNode, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const blockOf = e => { while (e.parentElement && /^(inline|contents)/.test(getComputedStyle(e).display)) e = e.parentElement; return e; };
+  for (let n = walker.currentNode; n; n = walker.nextNode()) {
+    if (!range.intersectsNode(n)) continue;
+    if (n.nodeName === 'BR') { last = null; continue; }
+    if (n.nodeType !== 3 || n.parentElement.checkVisibility?.() === false) continue;
+    const t = n.data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : undefined).replace(/\s+/g, ' ');
+    const blk = blockOf(n.parentElement);
+    if (blk !== last) {
+      last = blk;
+      run = false;
+      blocks.push(cur = { text: '', bold: [], li: [blk, blk.parentElement].some(e => e && getComputedStyle(e).display === 'list-item') });
+    }
+    const bold = +getComputedStyle(n.parentElement).fontWeight >= 600;
+    if (t.trim()) {
+      if (bold && run) cur.bold[cur.bold.length - 1] += t;
+      else if (bold) cur.bold.push(t);
+      run = bold;
+    } else if (run) cur.bold[cur.bold.length - 1] += t;
+    cur.text += t;
+  }
+  return blocks.map(b => {
+    const text = b.text.trim();
+    const bold = [...new Set(b.bold.map(s => s.trim()).filter(Boolean))];
+    // A wholly bold block (heading) needs no extra line.
+    return bold.length === 1 && bold[0] === text ? { text, li: b.li, bold: [], allBold: true } : { text, li: b.li, bold };
+  }).filter(b => b.text);
+}
+
 const editable = node => {
   const element = node?.nodeType === 1 ? node : node?.parentElement;
   return !!element && (element.isContentEditable || !!element.closest('input,textarea'));
@@ -213,8 +258,11 @@ const editable = node => {
 async function open(text, sel) {
   const r = sel.getRangeAt(0).getBoundingClientRect();
   if (!r.width && !r.height) return;
+  const range = sel.getRangeAt(0);
+  let blocks = blocksOf(range);
+  if (!blocks.length) blocks = [{ text, li: false, bold: [] }];
   selected = {
-    text, context: contextOf(sel), title: document.title,
+    text: blocks.map(b => b.text).join('\n'), blocks, context: contextOf(sel), title: document.title,
     rect: { left: r.left + scrollX, top: r.top + scrollY, bottom: r.bottom + scrollY },
   };
   const mine = selected;

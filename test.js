@@ -432,3 +432,22 @@ assert.strictEqual(L.errorText({ kind: 'timeout' }), 'This took too long. Try ag
 for (const k of ['secret', 'long', 'empty']) assert.ok(!L.canRetry(k), k);
 assert.ok(L.canRetry('other'));
 console.log('ok errors');
+{
+  const L = require('./lib.js');
+  const blocks = [
+    { text: 'Welcome to Hub — the showcase.', li: false, bold: ['Hub'] },
+    { text: 'Product Showcases: Overviews.', li: true, bold: ['Product Showcases:'] },
+    { text: 'Title', li: false, bold: [], allBold: true },
+  ];
+  assert.strictEqual(L.sourceLines(blocks), 'Welcome to Hub — the showcase.\nProduct Showcases: Overviews.\nTitle\nHub\nProduct Showcases:');
+  const f = L.formatTranslation(blocks, 'Chào mừng đến Trung tâm — nơi trưng bày.\nTrưng bày sản phẩm: Tổng quan.\nTiêu đề\nTrung tâm\nTrưng Bày Sản Phẩm.');
+  assert.strictEqual(f.text, 'Chào mừng đến Trung tâm — nơi trưng bày.\nTrưng bày sản phẩm: Tổng quan.\nTiêu đề');
+  assert.deepStrictEqual(f.blocks[0].parts, [['Chào mừng đến ', false], ['Trung tâm', true], [' — nơi trưng bày.', false]]);
+  assert.deepStrictEqual(f.blocks[1], { li: true, parts: [['Trưng bày sản phẩm:', true], [' Tổng quan.', false]] });
+  assert.deepStrictEqual(f.blocks[2].parts, [['Tiêu đề', true]]);
+  assert.strictEqual(L.formatTranslation(blocks, 'merged into one line'), null);
+  const label = [{ text: 'Upcoming Releases: Sneak peeks.', li: true, bold: ['Upcoming Releases:'] }];
+  assert.deepStrictEqual(L.formatTranslation(label, 'Các bản phát hành sắp tới: Xem trước.\nBản phát hành sắp tới:').blocks[0].parts,
+    [['Các bản phát hành sắp tới:', true], [' Xem trước.', false]]);
+  console.log('ok format');
+}

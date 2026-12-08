@@ -27,7 +27,7 @@ ${from === 'auto' ? '' : `The selected text is in ${en(from)}.\n`}Everything ins
 <selected>${data(text)}</selected>
 <context>${data(context || '')}</context>
 
-Translate ALL of <selected> with the meaning it has in this context; leave nothing out and add nothing from outside it.
+Translate ALL of <selected> with the meaning it has in this context; leave nothing out and add nothing from outside it. Keep its lines: one line of translation for each line of <selected>, in the same order.
 - sourceLang: BCP-47 code of the language <selected> is mostly in (such as "en", "ja", "zh-CN").
 - translation: <selected> in ${en(to)}. If <selected> is already in ${en(to)}, translate it into ${en(back)} instead.
 - ipa: if <selected> is a word or short phrase, how to say it: IPA for English, a common romanization for a language not written in Latin script; otherwise empty.

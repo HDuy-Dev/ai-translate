@@ -144,8 +144,43 @@
   // The service worker can be killed mid-request, leaving 'loading' behind forever.
   const isStale = (state, now) => state.status === 'loading' && now - state.startedAt > 30000;
 
+  // The text sent to translate: one line per block (paragraph, list item), then each bold phrase on a line of its own.
+  const sourceLines = blocks => [...blocks.map(b => b.text), ...blocks.flatMap(b => b.bold)].join('\n');
+
+  // Splits that translation back into blocks and bolds each phrase where it shows up in its own block.
+  // null when the line count changed (the translator merged lines): the caller shows plain text.
+  function formatTranslation(blocks, translation) {
+    const lines = translation.split('\n').map(s => s.trim()).filter(Boolean);
+    const n = blocks.length;
+    if (lines.length !== n + blocks.reduce((k, b) => k + b.bold.length, 0)) return null;
+    let next = n;
+    const out = blocks.map((b, i) => {
+      const line = lines[i];
+      const lower = line.toLocaleLowerCase();
+      const marks = Array(line.length).fill(!!b.allBold);
+      for (const orig of b.bold) {
+        const phrase = lines[next++].toLocaleLowerCase();
+        // A leading "Label:" is the part up to the colon, however the label alone came out worded.
+        const colon = line.indexOf(':');
+        if (b.text.startsWith(orig) && orig.endsWith(':') && colon > 0) { marks.fill(true, 0, colon + 1); continue; }
+        [phrase, phrase.replace(/[\s.,:;!?…]+$/, '')].some(p => {
+          const at = p.length > 1 ? lower.indexOf(p) : -1;
+          if (at >= 0) marks.fill(true, at, at + p.length);
+          return at >= 0;
+        });
+      }
+      const parts = [];
+      for (let j = 0; j < line.length; j++) {
+        if (parts.length && parts[parts.length - 1][1] === marks[j]) parts[parts.length - 1][0] += line[j];
+        else parts.push([line[j], marks[j]]);
+      }
+      return { li: b.li, parts };
+    });
+    return { text: lines.slice(0, n).join('\n'), blocks: out };
+  }
+
   const api = { hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
-    LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs };
+    LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs, sourceLines, formatTranslation };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();

@@ -1,12 +1,12 @@
 /* shadcn/ui "zinc" look: neutral palette, 6px controls, hairline borders, soft shadows. */
 :root,:host{--brand:#18181b;--on-brand:#fafafa;--ink:#09090b;--tint:#f4f4f5;--line:#e4e4e7;--field:#e4e4e7;--ring:#a1a1aa;
   --sub:#71717a;--text:#09090b;--bg:#fff;--soft:#f4f4f5;--chat:#2563eb;--ctint:#eff6ff;--org:#c2410c;--otint:#fff7ed;--off:#e4e4e7;
-  --warn:#854d0e;--warn-bg:#fefce8;--bad:#dc2626;--bad-bg:#fef2f2;
+  --warn:#854d0e;--warn-bg:#fefce8;--bad:#dc2626;--bad-bg:#fef2f2;--good:#15803d;--good-bg:#f0fdf4;
   --shadow:0 1px 2px rgba(0,0,0,.05);--shadow-lg:0 10px 15px -3px rgba(0,0,0,.1),0 4px 6px -4px rgba(0,0,0,.1);
   --sans:'HT Sans',system-ui,sans-serif;--ipa:'HT IPA','Charis SIL',serif;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root,:host{--brand:#fafafa;--on-brand:#18181b;--ink:#fafafa;--tint:#27272a;--line:#27272a;--field:#3f3f46;--ring:#71717a;
   --sub:#a1a1aa;--text:#fafafa;--bg:#09090b;--soft:#27272a;--chat:#60a5fa;--ctint:rgba(96,165,250,.12);--org:#fb923c;--otint:rgba(251,146,60,.12);--off:#3f3f46;
-  --warn:#fde047;--warn-bg:rgba(253,224,71,.1);--bad:#f87171;--bad-bg:rgba(248,113,113,.1);
+  --warn:#fde047;--warn-bg:rgba(253,224,71,.1);--bad:#f87171;--bad-bg:rgba(248,113,113,.1);--good:#4ade80;--good-bg:rgba(74,222,128,.1);
   --shadow:0 1px 2px rgba(0,0,0,.3);--shadow-lg:0 10px 15px -3px rgba(0,0,0,.5),0 4px 6px -4px rgba(0,0,0,.5)}}
 *{box-sizing:border-box}
 /* Chrome ignores ::-webkit-scrollbar once scrollbar-width/color are set, so those stay Firefox-only */
@@ -36,19 +36,21 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .sw[aria-checked=true] .tr::after{background:var(--on-brand);transform:translateX(14px)}
 .sk{height:12px;margin:9px 0;border-radius:6px;background:var(--soft);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.sk,.sw .tr::after{animation:none;transition:none}}
+@media (prefers-reduced-motion:reduce){.sk,.good,.sw .tr::after{animation:none;transition:none}}
 .row{display:flex;align-items:flex-start;gap:2px}
 .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .sub{color:var(--sub);font-size:13px}
 .small{color:var(--sub);font-size:12px}
 .ipa{font:14px/1.6 var(--ipa);color:var(--sub)}
-.main{color:var(--ink);font-size:18px;font-weight:500;letter-spacing:-.01em;margin-top:6px}
+.main{color:var(--ink);font-size:18px;font-weight:500;letter-spacing:-.01em;margin-top:6px;white-space:pre-line}
 .main.sentence{font-size:16px}
 .src{font-size:11px}
 .pill{display:inline-block;padding:0 8px;margin-right:6px;border:1px solid var(--line);border-radius:6px;background:var(--tint);color:var(--text);font-size:12px;font-weight:500}
 .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.warn,.bad{padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:8px;font-size:13px;background:var(--warn-bg);color:var(--warn)}
+.warn,.bad,.good{padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:8px;font-size:13px;background:var(--warn-bg);color:var(--warn)}
 .bad{background:var(--bad-bg);color:var(--bad)}
+.good{width:fit-content;padding:6px 10px;background:var(--good-bg);color:var(--good);font-weight:500;animation:pop .12s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .panel{padding:14px 16px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg)}
 .panel h2{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:14px;font-weight:600}
