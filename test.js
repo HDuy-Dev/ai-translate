@@ -95,6 +95,63 @@ assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('
 }
 console.log('ok lib');
 
+{
+  const L = require('./lib.js');
+  assert.deepStrictEqual(L.wordDiff('Let try checkf it frist', "Let's try checking it first."),
+    [['Let', 'del'], ["Let's", 'add'], ['try', 'same'], ['checkf', 'del'], ['checking', 'add'], ['it', 'same'], ['frist', 'del'], ['first.', 'add']]);
+  assert.deepStrictEqual(L.wordDiff('same words', 'same words'), [['same words', 'same']]);
+
+  const t0 = new Date(2026, 11, 8, 10, 0).getTime(), DAY = 864e5;
+  const c0 = L.newCard(t0);
+  assert.deepStrictEqual(c0, { ease: 2.5, interval: 0, reps: 0, due: t0 });
+  assert.ok(L.isDue(c0, t0)); // a new card is due the day it is saved
+  const again = L.schedule(c0, 1, t0);
+  assert.strictEqual(again.due, t0 + 60e3);
+  assert.strictEqual(again.reps, 0);
+  const good1 = L.schedule(c0, 3, t0);
+  assert.deepStrictEqual([good1.interval, good1.reps], [1, 1]);
+  const good2 = L.schedule(good1, 3, t0 + DAY);
+  assert.strictEqual(good2.interval, 3);
+  const good3 = L.schedule(good2, 3, t0 + 4 * DAY);
+  assert.strictEqual(good3.interval, Math.round(3 * 2.5)); // 8
+  assert.strictEqual(L.schedule(c0, 4, t0).interval, 3);
+  assert.strictEqual(L.schedule(c0, 2, t0).interval, 1);
+  assert.ok(L.schedule(c0, 1, t0).ease >= 1.3 && L.schedule(c0, 1, t0).ease < 2.5);
+  assert.strictEqual(L.intervalLabel(c0, 1, t0), '< 1 min');
+  assert.strictEqual(L.intervalLabel(c0, 4, t0), '3 days');
+  assert.ok(!L.isKnown({ interval: 20 }) && L.isKnown({ interval: 21 }));
+
+  // Review Focus 5: local-day boundary
+  const late = new Date(2026, 11, 8, 23, 30).getTime(), nextDay = new Date(2026, 11, 9, 0, 30).getTime();
+  assert.ok(L.isDue({ due: late }, t0));
+  assert.ok(!L.isDue({ due: nextDay }, t0));
+
+  // Review Focus 2: same sentence, different spacing/case
+  assert.strictEqual(L.savedKey("  Let's  try it. ", 'en'), L.savedKey("let's try it.", 'en'));
+  assert.notStrictEqual(L.savedKey('hi', 'en'), L.savedKey('hi', 'fr'));
+
+  // studied side is always writeTo
+  const rw = { type: 'rewrite', source: 'mai check bug', result: { from: 'vi', to: 'en',
+    chat: { text: "I'll check the bug tomorrow.", meaning: 'Mai mình xem lỗi.' }, polite: { text: 'I will look into it.', meaning: 'Tôi sẽ xem.' } } };
+  const s1 = L.studyItem(rw, 'polite', 'en', t0);
+  assert.deepStrictEqual([s1.sentence, s1.meaning, s1.lang, s1.kind], ['I will look into it.', 'Tôi sẽ xem.', 'en', 'polite']);
+  assert.deepStrictEqual(s1.card, L.newCard(t0));
+  const enToVi = { type: 'translate', source: 'Pushed back to Friday.', result: { from: 'en', to: 'vi', translation: 'Dời sang thứ Sáu.' } };
+  const s2 = L.studyItem(enToVi, 'translation', 'en', t0);
+  assert.deepStrictEqual([s2.sentence, s2.meaning], ['Pushed back to Friday.', 'Dời sang thứ Sáu.']);
+  assert.strictEqual(L.studyItem({ type: 'translate', source: 'Bonjour', result: { from: 'fr', to: 'vi', translation: 'Chào' } }, 'translation', 'en', t0), null);
+
+  // Review Focus 3: newer wins, removal is not resurrected
+  const a = { ...s1, updatedAt: 1 }, b = { ...s1, meaning: 'new', updatedAt: 2 }, gone = { ...s1, deleted: true, updatedAt: 3 };
+  let m = L.mergeSaved({ [a.key]: a }, { [b.key]: b });
+  assert.strictEqual(m.merged[a.key].meaning, 'new'); assert.ok(m.toLocal && !m.toRemote);
+  m = L.mergeSaved({ [a.key]: gone }, { [b.key]: b });
+  assert.ok(m.merged[a.key].deleted); assert.ok(m.toRemote && !m.toLocal);
+  m = L.mergeSaved({}, { [a.key]: a });
+  assert.ok(m.toLocal && !m.toRemote);
+  console.log('ok saved');
+}
+
 // Behaviour at the extension boundary: fake chrome.storage and fetch.
 (async () => {
   const area = () => { const m = {}; return { m,

@@ -179,7 +179,71 @@
     return { text: lines.slice(0, n).join('\n'), blocks: out };
   }
 
-  const api = { hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
+  // Word-level diff via an LCS table; deletions come before additions at the same spot.
+  function wordDiff(from, to) {
+    const a = String(from).split(/\s+/).filter(Boolean), b = String(to).split(/\s+/).filter(Boolean);
+    const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--)
+      for (let j = b.length - 1; j >= 0; j--)
+        lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    const out = [];
+    const push = (w, kind) => out.length && out[out.length - 1][1] === kind ? out[out.length - 1][0] += ' ' + w : out.push([w, kind]);
+    let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) { push(a[i++], 'same'); j++; }
+      else if (i < a.length && (j >= b.length || lcs[i + 1][j] >= lcs[i][j + 1])) push(a[i++], 'del');
+      else push(b[j++], 'add');
+    }
+    return out;
+  }
+
+  const KNOWN_DAYS = 21, DAY_MS = 864e5;
+  const newCard = now => ({ ease: 2.5, interval: 0, reps: 0, due: now });
+  // SM-2 with four grades: 1 Again, 2 Hard, 3 Good, 4 Easy.
+  function schedule(card, grade, now) {
+    const { ease, interval, reps } = card;
+    if (grade === 1) return { ...card, ease: Math.max(1.3, ease - 0.2), interval: 0, reps: 0, due: now + 60e3 };
+    const good = reps === 0 ? 1 : reps === 1 ? 3 : Math.round(interval * ease);
+    const next = grade === 2 ? { ease: Math.max(1.3, ease - 0.15), interval: Math.max(1, Math.round(interval * 1.2)) }
+      : grade === 4 ? { ease: ease + 0.15, interval: reps === 0 ? 3 : Math.round(good * 1.3) }
+      : { ease, interval: good };
+    return { ...card, ...next, reps: reps + 1, due: now + next.interval * DAY_MS };
+  }
+  function intervalLabel(card, grade, now) {
+    const d = schedule(card, grade, now).interval;
+    return !d ? '< 1 min' : d === 1 ? '1 day' : d < 30 ? `${d} days` : `${Math.round(d / 30)} mo`;
+  }
+  const isDue = (card, now) => { const end = new Date(now); end.setHours(23, 59, 59, 999); return card.due <= end.getTime(); };
+  const isKnown = card => card.interval >= KNOWN_DAYS;
+
+  const savedKey = (sentence, lang) => `${baseLang(lang)}|${String(sentence).trim().replace(/\s+/g, ' ').toLowerCase()}`;
+  // The studied sentence is always in writeTo, whichever way the entry went.
+  function studyItem(entry, kind, writeTo, now) {
+    const r = entry.result || {};
+    let sentence, meaning, src = r;
+    if (entry.type === 'rewrite') {
+      if (!sameLang(r.to, writeTo) || !r[kind]) return null;
+      src = r[kind]; sentence = src.text; meaning = src.meaning;
+    } else if (sameLang(r.to, writeTo)) { sentence = r.translation; meaning = entry.source; }
+    else if (sameLang(r.from, writeTo)) { sentence = entry.source; meaning = r.translation; }
+    else return null;
+    return { key: savedKey(sentence, writeTo), sentence, meaning: meaning || '', source: entry.source, lang: writeTo, from: r.from, kind,
+      extra: { ipa: src.ipa || '', reading: src.reading || '', phrases: src.phrases || [] }, card: newCard(now), savedAt: now, updatedAt: now };
+  }
+  // Newer updatedAt wins per key (tie keeps local); deleted items are tombstones so removals sync too.
+  function mergeSaved(local, remote) {
+    const merged = { ...local };
+    let toLocal = false, toRemote = false;
+    for (const [k, r] of Object.entries(remote)) {
+      const l = local[k];
+      if (!l || r.updatedAt > l.updatedAt) { merged[k] = r; toLocal = true; }
+      else if (l.updatedAt > r.updatedAt) toRemote = true;
+    }
+    for (const k of Object.keys(local)) if (!(k in remote)) toRemote = true;
+    return { merged, toLocal, toRemote };
+  }
+
+  const api = { wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
     LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs, sourceLines, formatTranslation };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
