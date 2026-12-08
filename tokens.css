@@ -102,6 +102,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .menu button:hover{background:var(--soft)}
 .menu .danger,.menu .danger svg{color:var(--bad)}
 .menu .danger:hover{background:var(--bad-bg)}
+.ib[aria-disabled=true]{opacity:.5;cursor:default}
 .ib.save[aria-pressed=true]{color:var(--text)}
 .ib.save[aria-pressed=true] svg{fill:currentColor}
 /* word diff */

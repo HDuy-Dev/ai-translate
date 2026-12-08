@@ -2,29 +2,89 @@
 const $ = id => document.getElementById(id);
 const input = $('input');
 const session = chrome.storage.session;
-let state; // storage.session.rewrite
+// Two tabs, each with its own draft, job state (session[slot]) and history type.
+const TABS = {
+  rewrite: { slot: 'rewrite', draft: 'draft', msg: 'rewrite', max: 500, button: 'Rewrite', busy: 'Rewriting…', label: 'Sentence to rewrite',
+    placeholder: 'Type a sentence…', empty: 'Your rewrites will show here.', part: 'rewrite' },
+  translate: { slot: 'translate', draft: 'translateDraft', msg: 'translateText', max: 1000, button: 'Translate', busy: 'Translating…', label: 'Text to translate',
+    placeholder: 'Type or paste text…', empty: 'Your translations will show here.', part: 'translate' },
+};
+let tab = 'rewrite';
+const T = () => TABS[tab];
+const states = {}; // storage.session.rewrite / .translate
+const drafts = {};
+let state; // states[tab]
 let history = [];
+let saved = {}; // storage.local.saved, tombstones included
 let rate = 1;
 let drawnDone = 0;
+let detailsFor = 0; // requestId whose Details is open; closed again for every new result
 let staleTimer;
-let langs = { writeFrom: 'vi', writeTo: 'en' };
+let langs = { writeFrom: 'vi', writeTo: 'en', translateFrom: 'auto', translateTo: 'vi' };
 
-const short = code => code.split('-')[0].toUpperCase();
-// Title, placeholder and the VI → EN chip follow the rewrite languages (not the selection ones).
-function drawLangs() {
-  const [f, t] = [langs.writeFrom, langs.writeTo].map(c => langName(c));
-  if ($('settings').hidden) document.querySelector('h1').textContent = 'Rewrite into ' + t;
-  input.placeholder = `Type in ${f}, ${t} or a mix…`;
-  $('pair').replaceChildren(el('span', { class: 'bub' }, short(langs.writeFrom)), el('span', { class: 'to-arrow', 'aria-hidden': 'true' }, '→'),
-    el('span', { class: 'bub to' }, short(langs.writeTo)));
-  $('pair').title = `Writing in ${f}, rewriting into ${t}. Click to change`;
-  $('pair').setAttribute('aria-label', $('pair').title);
+const live = key => saved[key] && !saved[key].deleted ? saved[key] : null;
+const short = code => code === 'auto' ? 'Auto' : code.split('-')[0].toUpperCase();
+const nameOf = code => code === 'auto' ? 'Auto' : langName(code);
+
+// A redraw replaces the nodes, so focus goes back to the same control of the same row or card ([data-key]).
+function keepFocus(box, redraw) {
+  const a = document.activeElement, part = box.contains(a) && a.closest('[data-key]');
+  const at = part && [part.dataset.key, [...part.querySelectorAll('button,input')].indexOf(a)];
+  redraw();
+  if (at) [...box.querySelectorAll('[data-key]')].find(p => p.dataset.key === at[0])?.querySelectorAll('button,input')[at[1]]?.focus();
 }
-const loadLangs = async () => { langs = await getLangs(); drawLangs(); draw(); };
+
+const modes = modeSwitch([{ id: 'translate', label: 'Translate', icon: 'language' }, { id: 'rewrite', label: 'Rewrite', icon: 'pencil' }], tab, id => {
+  tab = id;
+  chrome.storage.local.set({ popupTab: id });
+  showTab();
+});
+modes.setAttribute('aria-label', 'Mode');
+$('modes').replaceWith(modes);
+
+// Everything that follows the tab: text, labels, result, history.
+function showTab() {
+  state = states[T().slot];
+  input.value = drafts[T().draft] || '';
+  input.setAttribute('aria-label', T().label);
+  input.placeholder = T().placeholder;
+  $('home').setAttribute('aria-label', T().button);
+  $('hist').open = state?.status !== 'done';
+  $('saveNote').replaceChildren();
+  drawLangs();
+  draw(true);
+  drawHistory();
+  drawKeyNotice();
+}
+
+// The chip and hint follow the active tab's languages: translateFrom → translateTo, or writeFrom → writeTo.
+function drawLangs() {
+  const [from, to] = tab === 'translate' ? [langs.translateFrom, langs.translateTo] : [langs.writeFrom, langs.writeTo];
+  $('pair').replaceChildren(el('span', { class: 'bub' }, short(from)), el('span', { class: 'to-arrow', 'aria-hidden': 'true' }, '→'),
+    el('span', { class: 'bub to' }, short(to)));
+  $('pair').title = `Languages: ${nameOf(from)} to ${nameOf(to)}. Open settings`;
+  $('pair').setAttribute('aria-label', $('pair').title);
+  drawReview();
+  drawControls();
+}
+const loadLangs = async () => { langs = await getLangs(); drawLangs(); draw(true); drawHistory(); };
+
+// Review button: shown once anything in writeTo is saved; the pill counts what is due today.
+function drawReview() {
+  const mine = Object.values(saved).filter(x => !x.deleted && sameLang(x.lang, langs.writeTo));
+  const due = mine.filter(x => x.card && isDue(x.card, Date.now())).length;
+  const label = `Review: ${due} sentence${due === 1 ? '' : 's'} due`;
+  $('review').hidden = !mine.length;
+  $('review').replaceChildren(icon('cards'), ...(due ? [el('span', { class: 'n' }, due)] : []));
+  $('review').title = label;
+  $('review').setAttribute('aria-label', label);
+}
+const openReview = () => chrome.tabs.create({ url: 'review.html' });
+$('review').onclick = openReview;
 
 // Settings open inside the popup: options.html in an iframe in place of the main view, sized to its content.
 // part: show only that section (options.html#rewrite); '' shows them all.
-const PART_TITLES = { '': 'Settings', rewrite: 'Rewrite settings', key: 'API key' };
+const PART_TITLES = { '': 'Settings', rewrite: 'Rewrite settings', translate: 'Translate settings', key: 'API key' };
 function openSettings(open = $('settings').hidden, part = '') {
   const frame = $('settings');
   if (!frame.src) {
@@ -35,8 +95,9 @@ function openSettings(open = $('settings').hidden, part = '') {
   frame.hidden = !open;
   $('home').hidden = open;
   if (open) toggleSync(false);
-  if (open) document.querySelector('h1').textContent = PART_TITLES[part];
-  else drawLangs();
+  $('title').textContent = PART_TITLES[part];
+  $('title').hidden = !open; // the title stands in for the mode switch while settings are open
+  modes.hidden = open;
   const gear = $('gear').firstChild; // becomes the close button while settings are open
   gear.replaceChildren(icon(open ? 'x' : 'settings'));
   gear.title = open ? 'Close settings' : 'Settings';
@@ -46,28 +107,95 @@ function openSettings(open = $('settings').hidden, part = '') {
 const settingsButton = () => el('button', { type: 'button', class: 'link', onclick: () => openSettings(true, 'key') }, 'Add API key');
 
 const clearButton = iconButton('x', 'Clear and start over', async () => {
-  input.value = '';
-  await session.remove(['draft', 'rewrite']); // also makes a running request discard its answer
-  state = undefined;
+  input.value = drafts[T().draft] = '';
+  await session.remove([T().draft, T().slot]); // also makes a running request discard its answer
+  state = states[T().slot] = undefined;
+  $('hist').open = true;
+  $('saveNote').replaceChildren();
   draw();
   input.focus();
 });
 $('clear').append(clearButton);
 $('gear').append(iconButton('settings', 'Settings', () => openSettings())); // all settings; while any are open it is the close button
 
-function card(cls, title, level, version) {
-  const text = () => version.text;
-  return el('section', { class: 'result ' + cls },
+// Saves or removes a study item; true when it worked (saveButton flips only then).
+async function toggleSave(item) {
+  const old = live(item.key);
+  if (old?.card?.reps > 0 && !confirm('Remove from review? Progress is lost.')) return false;
+  const r = await chrome.runtime.sendMessage(old ? { type: 'removeSaved', key: item.key } : { type: 'saveItem', item });
+  if (!r?.ok) $('saveNote').replaceChildren(el('p', { class: 'bad', role: 'alert' }, `Couldn't ${old ? 'remove' : 'save'}. Try again.`));
+  else if (!old) firstSave();
+  return !!r?.ok;
+}
+// Once ever: say where saved sentences go.
+async function firstSave() {
+  const { firstSaveShown } = await chrome.storage.local.get('firstSaveShown');
+  if (firstSaveShown) return;
+  chrome.storage.local.set({ firstSaveShown: true });
+  $('saveNote').replaceChildren(el('p', { class: 'good', role: 'status' }, 'Saved. Review it anytime',
+    el('button', { type: 'button', class: 'link', onclick: openReview }, 'Open review →')));
+}
+// The card's save button, or nothing when the entry has no writeTo side.
+function cardSave(entry, kind) {
+  const item = studyItem(entry, kind, langs.writeTo, Date.now());
+  return item && saveButton({ saved: !!live(item.key), label: item.sentence, onToggle: () => toggleSave(item) });
+}
+
+function card(kind, cls, title, level, version, sentence = version.text) {
+  const r = state.result, text = () => version.text;
+  const entry = { type: 'rewrite', source: state.input, result: r };
+  const ipa = [version.ipa, version.reading].filter(Boolean).join(' · ');
+  return el('section', { class: 'result ' + cls, 'data-key': kind },
     el('div', { class: 'head' }, el('span', {}, title), el('span', { class: 'pill' }, level)),
     el('div', { class: 'row' },
-      el('div', { class: 'grow en', lang: state.result.to }, version.text),
-      speakButton(text, 'Read aloud: ' + title, state.result.to), copyButton(text, 'Copy: ' + title)),
-    el('div', { class: 'sub vi', lang: state.result.from }, version.meaning));
+      el('div', { class: 'grow en', lang: r.to }, sentence),
+      speakButton(text, 'Read aloud: ' + title, r.to), copyButton(text, 'Copy: ' + title), cardSave(entry, kind)),
+    ipa && el('div', { class: 'ex ipa' }, ipa),
+    el('div', { class: 'sub vi', lang: r.from }, version.meaning));
+}
+
+// Rewrite: Chat and Polite; a correction (missing kind = older entries = rewrite) adds a diff, Details and an "already correct" pill.
+function rewriteCards() {
+  const r = state.result, correction = r.kind === 'correction';
+  const diff = wordDiff(state.input, r.chat.text);
+  const out = [
+    correction && r.correct === true && el('p', { class: 'good' }, icon('check'), 'Your sentence is already correct'),
+    card('chat', 'chat', correction ? 'Corrected' : 'Chat · Slack/Teams', 'A1', r.chat,
+      correction ? diffView(diff.filter(([, k]) => k !== 'del')) : undefined),
+    r.polite && card('polite', 'polite', 'Polite · Email/Formal', 'A2/B1', r.polite),
+  ];
+  if (!correction) return out.filter(Boolean);
+  const open = detailsFor === state.requestId;
+  const button = el('button', { type: 'button', class: 'btn s', 'aria-expanded': open, 'aria-controls': 'why', onclick: () => {
+    const on = $('output').classList.toggle('open');
+    detailsFor = on ? state.requestId : 0;
+    button.setAttribute('aria-expanded', on);
+    if (on) $('why').scrollIntoView({ block: 'nearest' });
+  } }, 'Details');
+  const phrases = r.phrases || [];
+  return [...out.filter(Boolean), el('div', { id: 'details', 'data-key': 'details' }, button),
+    el('section', { id: 'why', class: 'ex why' },
+      el('h3', {}, 'You wrote'), el('p', { lang: r.to }, diffView(diff.filter(([, k]) => k !== 'add'))),
+      r.why && el('h3', {}, 'Why'), r.why && el('p', { lang: r.from }, r.why),
+      phrases.length > 0 && el('h3', {}, 'Phrases to remember'),
+      phrases.length > 0 && el('div', {}, ...phrases.map(p => el('span', { class: 'pill' }, el('span', { lang: r.to }, p.text),
+        p.meaning && el('span', { class: 'sub', lang: r.from }, ' · ' + p.meaning)))))];
+}
+
+// Translate: one neutral card named after the target language.
+function translateCard() {
+  const r = state.result, text = () => r.translation, title = langName(r.to);
+  return el('section', { class: 'result tr', 'data-key': 'translation' },
+    el('div', { class: 'head' }, el('span', {}, title)),
+    el('div', { class: 'row' },
+      el('div', { class: 'grow en', lang: r.to }, r.translation),
+      speakButton(text, 'Read aloud: ' + title, r.to), copyButton(text, 'Copy: ' + title),
+      cardSave({ type: 'translate', source: state.input, result: r }, 'translation')));
 }
 
 function failure(error) {
   const needsKey = error.kind === 'nokey' || error.kind === 'badkey';
-  const text = error.kind === 'long' ? 'Too long (500 characters max).' : errorText(error);
+  const text = error.kind === 'long' ? `Too long (${T().max} characters max).` : errorText(error);
   return el('div', { class: 'bad notice', role: 'alert' }, text + ' ',
     needsKey ? settingsButton() : canRetry(error.kind) && el('button', { type: 'button', class: 'link', onclick: submit }, 'Try again'));
 }
@@ -75,10 +203,15 @@ function failure(error) {
 const isBusy = () => state?.status === 'loading' && !isStale(state, Date.now());
 
 function drawControls() {
-  const length = input.value.length;
-  const over = length > 500;
-  $('count').textContent = `${length}/500${over ? ' · Too long' : ''}`;
+  const length = input.value.length, max = T().max;
+  const over = length > max;
+  const [f, t] = [langs.writeFrom, langs.writeTo].map(c => langName(c));
+  $('hint').textContent = input.value ? 'Enter to send · Shift+Enter new line'
+    : tab === 'rewrite' ? `Type in ${f}, ${t} or a mix` : 'Type or paste text to translate';
+  $('count').hidden = length < 400;
+  $('count').textContent = `${length}/${max}${over ? ' · Too long' : ''}`;
   $('count').classList.toggle('over', over);
+  $('go').textContent = isBusy() ? T().busy : T().button;
   $('go').disabled = over || !input.value.trim() || isBusy();
   clearButton.hidden = !input.value && !state;
   $('output').classList.toggle('old', state?.status === 'done' && input.value.trim() !== state.input);
@@ -86,30 +219,35 @@ function drawControls() {
   input.style.height = input.scrollHeight + 2 + 'px';
 }
 
-function draw() {
+// quiet: a restored result (tab switch, reopen, saved/language change) is redrawn without being announced again.
+function draw(quiet = false) {
   const output = $('output');
   clearTimeout(staleTimer);
-  if (!state) output.replaceChildren();
-  else if (isBusy()) {
-    output.replaceChildren(...['85%', '60%'].map(width => el('div', { class: 'result' },
-      el('div', { class: 'sk', style: 'width:' + width }), el('div', { class: 'sk', style: 'width:70%' }))));
-    staleTimer = setTimeout(draw, state.startedAt + 30100 - Date.now());
-  } else if (state.status === 'done') {
-    output.replaceChildren(card('chat', 'Chat · Slack/Teams', 'A1', state.result.chat),
-      ...(state.result.polite ? [card('polite', 'Polite · Email/Formal', 'A2/B1', state.result.polite)] : []));
-    if (drawnDone !== state.requestId) output.firstChild.scrollIntoView({ block: 'nearest' });
-    drawnDone = state.requestId;
-  } else {
-    output.replaceChildren(failure(state.status === 'loading' ? { kind: 'timeout' } : state.error));
-  }
+  if (quiet) output.setAttribute('aria-live', 'off');
+  keepFocus(output, () => {
+    output.classList.toggle('open', !!state && detailsFor === state.requestId);
+    if (!state) output.replaceChildren();
+    else if (isBusy()) {
+      output.replaceChildren(...(tab === 'rewrite' ? ['85%', '60%'] : ['85%']).map(width => el('div', { class: 'result' },
+        el('div', { class: 'sk', style: 'width:' + width }), el('div', { class: 'sk', style: 'width:70%' }))));
+      staleTimer = setTimeout(draw, state.startedAt + 30100 - Date.now());
+    } else if (state.status === 'done') {
+      output.replaceChildren(...(tab === 'rewrite' ? rewriteCards() : [translateCard()]));
+      if (drawnDone !== state.requestId) output.firstChild.scrollIntoView({ block: 'nearest' });
+      drawnDone = state.requestId;
+    } else {
+      output.replaceChildren(failure(state.status === 'loading' ? { kind: 'timeout' } : state.error));
+    }
+  });
+  if (quiet) setTimeout(() => output.setAttribute('aria-live', 'polite'), 100); // after the accessibility tree has taken the change
   drawControls();
 }
 
 function submit() {
   const text = input.value.trim();
-  if (!text || text.length > 500) return;
+  if (!text || text.length > T().max) return;
   $('go').disabled = true;
-  chrome.runtime.sendMessage({ type: 'rewrite', input: text });
+  chrome.runtime.sendMessage({ type: T().msg, input: text });
 }
 
 // Delete: a trash button on each entry, or "Select" to tick several (or all).
@@ -193,9 +331,12 @@ $('more').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('popup
 
 let sheetLoading = 0; // session.sheetLoading: start time of a sheet read in the background, 0 when none
 
-const currentList = () => FULL ? mergeHistory(history, sheetItems) : history;
+const currentList = () => (FULL ? mergeHistory(history, sheetItems) : history).filter(x => x.type === tab);
 
 function drawHistory() {
+  keepFocus($('history'), () => drawRows());
+}
+function drawRows() {
   const list = currentList();
   drawTools(list);
   const loading = Date.now() - sheetLoading < 30000;
@@ -203,18 +344,26 @@ function drawHistory() {
   const pages = Math.max(1, Math.ceil(list.length / PAGE));
   page = Math.min(page, pages - 1);
   $('pager').hidden = !FULL || pages < 2;
-  $('pageNo').textContent = `Trang ${page + 1} / ${pages}`;
+  $('pageNo').textContent = `Page ${page + 1} / ${pages}`;
   $('prev').disabled = page === 0;
   $('next').disabled = page === pages - 1;
   if (!list.length) return $('history').replaceChildren(...(loading
     ? [1, 2, 3].map(() => el('div', { class: 'item sk', 'aria-hidden': 'true' })) // placeholders until the rows arrive
-    : [el('p', { class: 'sub empty' }, FULL ? 'No history yet' : 'Nothing in this session yet')]));
+    : [el('p', { class: 'sub empty' }, T().empty)]));
+  const unfolded = new Set([...$('history').querySelectorAll('.item.full')].map(row => row.dataset.key));
   $('history').replaceChildren(...list.slice(page * PAGE, (page + 1) * PAGE)
     .map(item => {
       const key = historyKey(item);
-      return historyRow(item, selecting
+      const study = studyItem(item, item.type === 'rewrite' ? 'chat' : 'translation', langs.writeTo, Date.now());
+      const row = historyRow(item, selecting
         ? { pick: { checked: selected.has(key), onCheck: on => { on ? selected.add(key) : selected.delete(key); drawTools(); } } }
-        : { onDelete: () => remove([key]) });
+        : { onDelete: () => remove([key]), saved: !!(study && live(study.key)), onSave: study && (() => {
+          row.querySelector('[aria-haspopup]').focus(); // the menu closed; the redraw on the saved change keeps focus here
+          toggleSave(study);
+        }) });
+      row.dataset.key = key;
+      if (unfolded.has(key)) row.querySelector('.open').click();
+      return row;
     }));
 }
 const turn = step => { page += step; drawHistory(); $('history').scrollIntoView({ block: 'start' }); };
@@ -258,7 +407,7 @@ document.addEventListener('keydown', e => {
 
 async function drawKeyNotice() {
   const { apiKey, groqKey } = await chrome.storage.local.get(['apiKey', 'groqKey']);
-  $('nokey').hidden = !!(apiKey || groqKey);
+  $('nokey').hidden = !!(apiKey || groqKey) || tab !== 'rewrite'; // Translate falls back to Google without a key
   $('nokey').replaceChildren(errorText({ kind: 'nokey' }) + ' ', settingsButton());
 }
 
@@ -268,13 +417,14 @@ $('speed').onclick = () => {
   drawSpeed();
 };
 $('go').onclick = submit;
-$('pair').onclick = () => openSettings(true, 'rewrite');
+$('pair').onclick = () => openSettings(true, T().part);
 // Enter sends, Shift+Enter breaks the line; isComposing keeps Vietnamese IME input safe.
 input.onkeydown = e => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$('go').disabled) submit(); }
 };
 input.oninput = () => {
-  session.set({ draft: input.value });
+  drafts[T().draft] = input.value;
+  session.set({ [T().draft]: input.value });
   drawControls();
 };
 
@@ -284,10 +434,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (!changes.sheet.newValue) { sheetItems = []; drawHistory(); }
     loadSheet();
   }
-  if (area === 'local' && (changes.writeFrom || changes.writeTo)) loadLangs();
+  if (area === 'local' && LANG_KEYS.some(k => changes[k])) loadLangs();
+  if (area === 'local' && changes.saved) { saved = changes.saved.newValue || {}; drawReview(); draw(true); drawHistory(); }
   if (area === 'local') return void ((changes.apiKey || changes.groqKey) && drawKeyNotice());
   if (area !== 'session') return;
-  if (changes.rewrite) { state = changes.rewrite.newValue; draw(); }
+  for (const slot of ['rewrite', 'translate']) {
+    if (!changes[slot]) continue;
+    states[slot] = changes[slot].newValue;
+    if (slot !== T().slot) continue;
+    state = states[slot];
+    if (state?.status === 'done' && state.requestId !== drawnDone) $('hist').open = false; // room for the new result
+    draw();
+  }
   if (changes.history) history = changes.history.newValue || [];
   if (changes.sheetLoading) sheetLoading = changes.sheetLoading.newValue || 0;
   if (changes.history || changes.sheetLoading) drawHistory();
@@ -295,16 +453,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 (async () => {
   loadFonts();
-  const stored = await session.get(['draft', 'rewrite', 'history', 'sheetLoading']);
+  const stored = await session.get(['draft', 'translateDraft', 'rewrite', 'translate', 'history', 'sheetLoading']);
   sheetLoading = stored.sheetLoading || 0;
-  ({ rate = 1 } = await chrome.storage.local.get('rate'));
-  state = stored.rewrite;
+  const local = await chrome.storage.local.get(['rate', 'popupTab', 'saved']);
+  ({ rate = 1, saved = {} } = local);
+  if (TABS[local.popupTab]) tab = local.popupTab;
+  modes.select(tab);
+  Object.assign(states, { rewrite: stored.rewrite, translate: stored.translate });
+  Object.assign(drafts, { draft: stored.draft, translateDraft: stored.translateDraft });
   history = stored.history || [];
-  input.value = stored.draft || '';
   drawSpeed();
-  await loadLangs();
-  drawHistory();
-  drawKeyNotice();
+  langs = await getLangs();
+  showTab();
   input.focus();
   if (FULL) loadSheet();
   else chrome.runtime.sendMessage({ type: 'pullSheet' }); // history from other devices; arrives via storage.onChanged

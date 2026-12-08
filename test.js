@@ -151,6 +151,10 @@ console.log('ok lib');
   const s1 = L.studyItem(rw, 'polite', 'en', t0);
   assert.deepStrictEqual([s1.sentence, s1.meaning, s1.lang, s1.kind], ['I will look into it.', 'Tôi sẽ xem.', 'en', 'polite']);
   assert.deepStrictEqual(s1.card, L.newCard(t0));
+  // correction: phrases sit on the result, ipa/reading on each version
+  const fix = { type: 'rewrite', source: 'Let try it', result: { from: 'vi', to: 'en', kind: 'correction', phrases: [{ text: "let's", meaning: 'hãy' }],
+    chat: { text: "Let's try it.", meaning: 'Thử đi.', ipa: '/lɛts/', reading: 'lét' }, polite: { text: 'Shall we try it?', meaning: 'Ta thử nhé?', ipa: '', reading: '' } } };
+  assert.deepStrictEqual(L.studyItem(fix, 'chat', 'en', t0).extra, { ipa: '/lɛts/', reading: 'lét', phrases: [{ text: "let's", meaning: 'hãy' }] });
   const enToVi = { type: 'translate', source: 'Pushed back to Friday.', result: { from: 'en', to: 'vi', translation: 'Dời sang thứ Sáu.' } };
   const s2 = L.studyItem(enToVi, 'translation', 'en', t0);
   assert.deepStrictEqual([s2.sentence, s2.meaning], ['Pushed back to Friday.', 'Dời sang thứ Sáu.']);

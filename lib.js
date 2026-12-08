@@ -222,8 +222,9 @@
     const r = entry.result || {};
     let sentence, meaning, src = r;
     if (entry.type === 'rewrite') {
-      if (!sameLang(r.to, writeTo) || !r[kind]) return null;
-      src = r[kind]; sentence = src.text; meaning = src.meaning;
+      const v = r[kind];
+      if (!sameLang(r.to, writeTo) || !v) return null;
+      sentence = v.text; meaning = v.meaning; src = { ipa: v.ipa, reading: v.reading, phrases: r.phrases }; // phrases are per result, ipa/reading per version
     } else if (sameLang(r.to, writeTo)) { sentence = r.translation; meaning = entry.source; src = {}; } // result's ipa/reading/phrases describe the source
     else if (sameLang(r.from, writeTo)) { sentence = entry.source; meaning = r.translation; }
     else return null;
