@@ -1,25 +1,25 @@
-# Chrome Web Store — hồ sơ đăng
+# Chrome Web Store listing
 
-Mọi thứ cần dán vào [Developer Dashboard](https://chrome.google.com/webstore/devconsole). Phần tiếng Anh là để dán thẳng.
+Everything to paste into the [Developer Dashboard](https://chrome.google.com/webstore/devconsole).
 
-## Tệp
+## Files
 
-| Mục trên Store | Tệp |
+| Store item | File |
 |---|---|
-| Package | `dist/ai-translate-<version>.zip` (chạy `./pack.sh`) |
+| Package | `dist/ai-translate-<version>.zip` (run `./pack.sh`) |
 | Store icon 128×128 | `icons/icon128.png` |
-| Screenshots 1280×800 (tối đa 5) | Thứ tự gợi ý: `shot-1-select`, `shot-5-langs`, `shot-2-rewrite`, `shot-3-sync`, `shot-4-free` |
+| Screenshots 1280×800 (up to 5) | Suggested order: `shot-1-select`, `shot-5-langs`, `shot-2-rewrite`, `shot-3-sync`, `shot-4-free` |
 | Small promo tile 440×280 | `store/tile-small.png` |
 | Marquee 1400×560 | `store/tile-marquee.png` |
-| Promo video (link YouTube) | `store/promo.mp4` → tải lên YouTube (Unlisted cũng được), dán link |
+| Promo video (link YouTube) | `store/promo.mp4` → upload to YouTube (Unlisted is fine), paste the link |
 
-Dựng lại ảnh + video: `cd promo && npm run render` (sửa nội dung trong `promo/src/scenes/`, xem trước bằng `npx remotion studio`).
+Rebuild images + video: `cd promo && npm run render` (edit content in `promo/src/scenes/`, preview with `npx remotion studio`).
 
 ## Store listing
 
 **Name:** AI Translate
 
-**Summary (≤132 ký tự):**
+**Summary (≤132 characters):**
 Translate and rewrite between 16 languages. Select text to see its meaning in context; write naturally, casual or polite.
 
 **Category:** Tools · **Language:** English
@@ -81,15 +81,15 @@ Translate text the user selects on web pages and rewrite sentences the user type
 
 **Privacy policy URL:** host `docs/privacy.md` publicly (GitHub Pages, Gist, Notion…) and paste the link. Fill in the contact line first.
 
-## Việc phải làm trước khi bấm Submit
+## To do before Submit
 
-1. **OAuth đổi ID.** Store cấp ID extension mới (zip đã bỏ `key`). Sau lần upload đầu:
-   - Google Cloud → Clients → client hiện tại → thêm redirect URI `https://<ID-mới>.chromiumapp.org/`.
-   - Muốn bản chạy local cùng ID với Store: Dashboard → Package → *View public key*, dán vào `key` trong `manifest.json`.
-2. **Google Auth Platform → Audience → Publish app** (đang ở chế độ Test users thì người lạ không đăng nhập được).
-   `drive.file` và `email` là scope không nhạy cảm nên không cần thẩm định bảo mật, nhưng Google sẽ hỏi
-   trang chủ + link privacy policy + domain đã xác minh nếu bạn đưa logo lên màn hình đồng ý.
-3. **Icon:** đã thay bằng icon tự vẽ (`promo/src/AppIcon.tsx`), không cần ghi nguồn.
-4. `manifest.json`: `action.default_title` đang là "Rewrite"; tăng `version` mỗi lần upload.
-5. Video không có nhạc: thêm nhạc nền có giấy phép trong YouTube Studio (Audio Library miễn phí) khi tải lên.
-6. Phí đăng ký developer 5 USD (một lần) nếu tài khoản chưa đăng ký.
+1. **OAuth: the ID changes.** The store assigns a new extension ID (the zip has no `key`). After the first upload:
+   - Google Cloud → Clients → the current client → add the redirect URI `https://<new-ID>.chromiumapp.org/`.
+   - To keep the local build on the store's ID: Dashboard → Package → *View public key*, paste it into `key` in `manifest.json`.
+2. **Google Auth Platform → Audience → Publish app** (in Test users mode, strangers cannot sign in).
+   `drive.file` and `email` are non-sensitive scopes, so no security assessment is needed, but Google asks for a
+   home page + privacy policy link + verified domain if you put a logo on the consent screen.
+3. **Icon:** own artwork (`promo/src/AppIcon.tsx`), no attribution needed.
+4. `manifest.json`: `action.default_title` is still "Rewrite"; bump `version` on every upload.
+5. The video has its own soundtrack (synthesised in `promo/sound.mjs`, no licence needed).
+6. One-time 5 USD developer registration fee if the account is not registered yet.

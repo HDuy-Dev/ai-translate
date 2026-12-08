@@ -2,43 +2,43 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Khung bôi đen mới (trực tiếp / ngữ cảnh), cửa sổ viết câu Chat/Polite, đọc/chép tiếng Anh, lịch sử trong phiên.
+**Goal:** New highlight bubble (direct / contextual), Chat/Polite rewrite window, English listening/copying, in-session history.
 
-**Architecture:** Service worker gọi mọi API, lọc bí mật và ghi storage. Content script và popup chỉ hiển thị. Logic thuần nằm trong `lib.js` để test bằng node.
+**Architecture:** The service worker calls every API, filters secrets and writes storage. The content script and popup only display. Pure logic lives in `lib.js` so it can be tested with node.
 
-**Tech Stack:** Chrome MV3, JavaScript thuần, không build, không thư viện.
+**Tech Stack:** Chrome MV3, plain JavaScript, no build, no libraries.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-highlight-translate-v2-design.md` (phần giao diện, màu, câu chữ lấy từ đây)
+**Spec:** `docs/superpowers/specs/2026-12-05-highlight-translate-v2-design.md` (UI, colors and wording come from there)
 
 ## Global Constraints
-- Màu, cỡ chữ, câu thông báo: đúng theo bảng và câu chữ trong spec.
-- Brand `#85CED1`, chữ trên brand `#0B3B3D`. Chữ nhỏ nhất 12px, nút 36px.
-- Không phím tắt (trừ Esc đóng khung). Loa và chép chỉ icon, chỉ tiếng Anh.
-- Bôi đen ≤1000 ký tự; ngữ cảnh ≤600 mỗi bên; câu viết lại ≤500; lịch sử 30 + 30; hoàn tác 5 giây.
-- Model `gemini-3.5-flash-lite`. Key chỉ trong `storage.local`, chỉ service worker và trang cài đặt đọc.
-- Mọi chữ từ API hoặc trang web đưa vào DOM bằng `textContent`.
+- Colors, font sizes, notice messages: exactly as in the spec's tables and wording.
+- Brand `#85CED1`, text on brand `#0B3B3D`. Smallest text 12px, buttons 36px.
+- No keyboard shortcuts (except Esc to close the bubble). Speaker and copy are icon only, English only.
+- Highlight ≤1000 characters; context ≤600 per side; rewritten sentence ≤500; history 30 + 30; undo 5 seconds.
+- Model `gemini-3.5-flash-lite`. The key lives only in `storage.local`, read only by the service worker and the settings page.
+- All text from the API or the web page goes into the DOM via `textContent`.
 
 ## Review Focus
-- Bấm "Viết lại" rồi đóng popup, service worker bị tắt: mở lại phải thấy kết quả hoặc nút thử lại, không quay mãi.
-- Đoạn bôi đen chứa token giữa câu bình thường: không request nào được gửi (kể cả Google và từ điển).
-- Gemini trả JSON thiếu trường: báo lỗi, không hiện "undefined", không ghi lịch sử.
-- Tải lại extension khi tab cũ còn mở: khung báo "Tải lại trang" thay vì lỗi thô.
-- Bôi đen sát đáy/mép phải màn hình: khung nằm trọn trong viewport.
+- Click "Viết lại" (Rewrite), then close the popup and the service worker is shut down: reopening must show the result or a retry button, never spin forever.
+- A selection containing a token in the middle of a normal sentence: no request is sent (including Google and the dictionary).
+- Gemini returns JSON with a missing field: report an error, do not show "undefined", do not write history.
+- Reload the extension while an old tab is still open: the bubble says "Tải lại trang" (Reload the page) instead of a raw error.
+- Selection near the bottom/right screen edge: the bubble sits fully inside the viewport.
 
-## File
-| File | Việc |
+## Files
+| File | Job |
 |---|---|
-| `lib.js` (mới) | hàm thuần: lọc, lịch sử, vị trí, lỗi |
-| `background.js` | gọi API, message, storage |
-| `ui.js` (mới) | đọc, chép, icon SVG, dùng chung content và popup |
-| `tokens.css` (mới) | biến màu, nút, thẻ; popup `<link>`, content nạp vào shadow root |
-| `content.js` | khung bôi đen |
-| `popup.html` / `popup.js` (mới) | viết câu, lịch sử |
-| `options.html` / `options.js` | key, "Kiểm tra key" |
-| `fonts/` (mới) | Plus Jakarta Sans, Charis SIL (woff2) và giấy phép OFL |
-| `test.js` | test node |
+| `lib.js` (new) | pure functions: filter, history, placement, errors |
+| `background.js` | API calls, messages, storage |
+| `ui.js` (new) | speech, copy, SVG icons, shared by content and popup |
+| `tokens.css` (new) | color variables, buttons, cards; popup uses `<link>`, content loads it into the shadow root |
+| `content.js` | highlight bubble |
+| `popup.html` / `popup.js` (new) | rewrite, history |
+| `options.html` / `options.js` | key, "Kiểm tra key" (Check key) |
+| `fonts/` (new) | Plus Jakarta Sans, Charis SIL (woff2) and the OFL license |
+| `test.js` | node tests |
 
-Thư mục chưa phải git repo. Bước 0: `git init` và commit bản hiện tại để có thể quay lại; mỗi task kết thúc bằng một commit.
+The folder is not a git repo yet. Step 0: `git init` and commit the current version so it can be rolled back; each task ends with a commit.
 
 ---
 
@@ -46,15 +46,15 @@ Thư mục chưa phải git repo. Bước 0: `git init` và commit bản hiện 
 
 **Files:** Create `lib.js`; Modify `test.js`
 
-**Interfaces — Produces:** (gắn vào `globalThis`, và `module.exports` khi có)
+**Interfaces — Produces:** (attached to `globalThis`, and `module.exports` when present)
 - `hasSecret(text: string): boolean`
-- `maskSecrets(text: string): string` (thay bằng `[ẩn]`)
+- `maskSecrets(text: string): string` (replaces with `[ẩn]`)
 - `checkText(text: string, max: number): null | 'secret' | 'long' | 'empty'`
-- `addHistory(list: Item[], item: Item): Item[]` với `Item = {type:'rewrite'|'select', source:string, result:object, time:number}`
-- `placeBox(rect:{left,top,bottom}, box:{w,h}, view:{w,h}): {left:number, top:number}` (toạ độ viewport, lề 8, cách đoạn chọn 6)
-- `errorKind(status?: number, message?: string): 'nokey'|'badkey'|'quota'|'other'` (`message==='NO_KEY'` là `nokey`)
+- `addHistory(list: Item[], item: Item): Item[]` with `Item = {type:'rewrite'|'select', source:string, result:object, time:number}`
+- `placeBox(rect:{left,top,bottom}, box:{w,h}, view:{w,h}): {left:number, top:number}` (viewport coordinates, margin 8, 6 from the selection)
+- `errorKind(status?: number, message?: string): 'nokey'|'badkey'|'quota'|'other'` (`message==='NO_KEY'` is `nokey`)
 
-- [ ] **Step 1: Viết test**
+- [ ] **Step 1: Write the test**
 ```js
 const L = require('./lib.js');
 for (const s of ['https://a.com/x', 'a@b.com', 'key sk-abc123', 'ghp_abcdef', 'AIzaSyXYZ',
@@ -80,7 +80,7 @@ assert.strictEqual(L.errorKind(undefined, 'NO_KEY'), 'nokey');
 assert.strictEqual(L.errorKind(500), 'other');
 ```
 - [ ] **Step 2:** `node test.js` → FAIL `Cannot find module './lib.js'`
-- [ ] **Step 3:** Cài đặt 6 hàm. "Chuỗi ≥20" = không khoảng trắng, có cả chữ và số.
+- [ ] **Step 3:** Implement the 6 functions. "String ≥20" = no whitespace, contains both letters and digits.
 - [ ] **Step 4:** `node test.js` → PASS
 - [ ] **Step 5:** Commit `feat: shared filter, history and placement helpers`
 
@@ -88,14 +88,14 @@ assert.strictEqual(L.errorKind(500), 'other');
 
 **Files:** Modify `background.js`, `manifest.json`, `test.js`
 
-**Interfaces — Consumes:** Task 1. **Produces:** message `chrome.runtime.sendMessage`:
-- `{type:'translate', text, context, title, mode:'direct'|'context'}` → `{english, ipa, translation, note, dict:[{pos,terms}], sourceIsVi:boolean, source:string, fallback?:string}` hoặc `{blocked:'secret'|'long'}` hoặc `{error:{kind,message}}`
-- `{type:'rewrite', input}` → `{ok:true}` ngay; tiến trình ghi vào `storage.session.rewrite = {input, status:'loading'|'done'|'error', result:{chat:{en,ipa,vi}, polite:{en,ipa,vi}}, error:{kind,message}, requestId, startedAt}`
-- `{type:'openOptions'}`, `{type:'checkKey', key}` → `{ok:true}` hoặc `{error:{kind,message}}`
-- `storage.session.history: Item[]` (chỉ service worker thêm; popup được xoá/khôi phục)
+**Interfaces — Consumes:** Task 1. **Produces:** `chrome.runtime.sendMessage` messages:
+- `{type:'translate', text, context, title, mode:'direct'|'context'}` → `{english, ipa, translation, note, dict:[{pos,terms}], sourceIsVi:boolean, source:string, fallback?:string}` or `{blocked:'secret'|'long'}` or `{error:{kind,message}}`
+- `{type:'rewrite', input}` → `{ok:true}` immediately; progress is written to `storage.session.rewrite = {input, status:'loading'|'done'|'error', result:{chat:{en,ipa,vi}, polite:{en,ipa,vi}}, error:{kind,message}, requestId, startedAt}`
+- `{type:'openOptions'}`, `{type:'checkKey', key}` → `{ok:true}` or `{error:{kind,message}}`
+- `storage.session.history: Item[]` (only the service worker adds; the popup may clear/restore)
 - `storage.local`: `apiKey`, `mode`, `consent`, `rate`
 
-Export thêm: `parseGemini(d, required: string[]): object` (thiếu trường thì throw; trường lồng viết dạng `'chat.en'`), `parseIpa(d): string`.
+Also export: `parseGemini(d, required: string[]): object` (throws on a missing field; nested fields written as `'chat.en'`), `parseIpa(d): string`.
 
 - [ ] **Step 1: Test**
 ```js
@@ -106,40 +106,40 @@ assert.strictEqual(B.parseIpa([{ phonetic: '/dɪˈplɔɪ/' }]), '/dɪˈplɔɪ/')
 assert.strictEqual(B.parseIpa([{ phonetics: [{}, { text: '/a/' }] }]), '/a/');
 assert.strictEqual(B.parseIpa({ title: 'No Definitions Found' }), '');
 ```
-Sửa các assert cũ của `parseGemini`/`buildPrompt` theo chữ ký mới.
+Update the old `parseGemini`/`buildPrompt` asserts to the new signature.
 - [ ] **Step 2:** `node test.js` → FAIL
-- [ ] **Step 3:** Cài đặt:
-  - `checkText` chạy trước mọi fetch; `maskSecrets` cho `context` và `title`.
-  - IPA trực tiếp: `https://api.dictionaryapi.dev/api/v2/entries/en/<word>`, chỉ khi phía tiếng Anh là một từ; lỗi thì `''`.
-  - Ngữ cảnh lỗi → kết quả Google kèm `fallback`. Thiếu `consent` → không gọi Gemini.
-  - Rewrite: `requestId` tăng dần, kết quả cũ bị bỏ; cùng `input` đã xong thì lấy cache. Prompt đặt dữ liệu người dùng trong thẻ, ghi rõ không coi là chỉ dẫn; Chat trình độ A1, Polite A2/B1.
-  - Lịch sử chỉ ghi khi thành công, ghi tuần tự để không mất mục.
-  - Manifest: version `2.0`, thêm host `https://api.dictionaryapi.dev/*`.
+- [ ] **Step 3:** Implement:
+  - `checkText` runs before every fetch; `maskSecrets` for `context` and `title`.
+  - Direct IPA: `https://api.dictionaryapi.dev/api/v2/entries/en/<word>`, only when the English side is a single word; on error `''`.
+  - Context error → Google result with `fallback`. Missing `consent` → do not call Gemini.
+  - Rewrite: incrementing `requestId`, stale results dropped; the same finished `input` comes from cache. The prompt wraps user data in tags and states it is not to be treated as instructions; Chat level A1, Polite A2/B1.
+  - History is written only on success, written sequentially so no entry is lost.
+  - Manifest: version `2.0`, add host `https://api.dictionaryapi.dev/*`.
 - [ ] **Step 4:** `node test.js` → PASS
 - [ ] **Step 5:** Commit `feat: translate and rewrite messages with history`
 
-### Task 3: Giao diện chung và khung bôi đen
+### Task 3: Shared UI and highlight bubble
 
 **Files:** Create `ui.js`, `tokens.css`, `fonts/`; Modify `content.js`, `manifest.json`
 
-**Interfaces — Consumes:** `placeBox`, message `translate`/`openOptions`. **Produces:**
-- `speak(text: string): Promise<boolean>` (false khi không có giọng `en-*`), `stopSpeaking()`, `splitSentences(text): string[]`
+**Interfaces — Consumes:** `placeBox`, messages `translate`/`openOptions`. **Produces:**
+- `speak(text: string): Promise<boolean>` (false when there is no `en-*` voice), `stopSpeaking()`, `splitSentences(text): string[]`
 - `speakButton(getText: ()=>string, label: string): HTMLButtonElement`, `copyButton(getText, label): HTMLButtonElement`, `icon(name): SVGElement`
-- class CSS: `.ib`, `.ib.p`, `.btn`, `.btn.m`, `.sw`, `.sk`, `.card`, `.ipa`, `.pill`
+- CSS classes: `.ib`, `.ib.p`, `.btn`, `.btn.m`, `.sw`, `.sk`, `.card`, `.ipa`, `.pill`
 
-- [ ] **Step 0: Xin người dùng cho phép tải font** (nêu tên file, nguồn, dung lượng). Không đồng ý thì bỏ `fonts/`, dùng font máy.
+- [ ] **Step 0: Ask the user for permission to download fonts** (state file names, source, size). If they decline, drop `fonts/` and use system fonts.
 - [ ] **Step 1: Test** `assert.deepStrictEqual(require('./ui.js').splitSentences('Hi. Are you ok? Yes'), ['Hi.', 'Are you ok?', 'Yes']);`
 - [ ] **Step 2:** `node test.js` → FAIL
-- [ ] **Step 3:** Viết `ui.js` (giọng ưu tiên `localService`, chờ `voiceschanged`, `cancel()` trước khi đọc, `rate` từ storage) và `tokens.css` (sáng/tối, reduced-motion, focus-visible).
-- [ ] **Step 4:** Viết lại `content.js` đúng mục "Khung bôi đen" của spec: các trạng thái (tải, kết quả, bị chặn, lỗi + thử lại, đồng ý, "Tải lại trang"), công tắc, bỏ qua ô nhập, `requestId`, `placeBox` sau mỗi render, chặn lan sự kiện, Esc. Manifest nạp `lib.js, ui.js, content.js`; `web_accessible_resources` cho `tokens.css` và `fonts/*`.
-- [ ] **Step 5:** `node test.js && node --check content.js && node --check ui.js` → PASS. Thử trong Chrome: từ đơn, đoạn dài, tiếng Việt, góc dưới phải, ô nhập, chuỗi có token (tab Network của service worker trống).
+- [ ] **Step 3:** Write `ui.js` (prefer `localService` voices, wait for `voiceschanged`, `cancel()` before speaking, `rate` from storage) and `tokens.css` (light/dark, reduced-motion, focus-visible).
+- [ ] **Step 4:** Rewrite `content.js` exactly per the spec's "Highlight bubble" section: the states (loading, result, blocked, error + retry, consent, "Tải lại trang" (Reload the page)), the switch, ignoring input fields, `requestId`, `placeBox` after every render, stopping event propagation, Esc. The manifest loads `lib.js, ui.js, content.js`; `web_accessible_resources` for `tokens.css` and `fonts/*`.
+- [ ] **Step 5:** `node test.js && node --check content.js && node --check ui.js` → PASS. Try in Chrome: single word, long selection, Vietnamese, bottom-right corner, input field, string with a token (the service worker's Network tab stays empty).
 - [ ] **Step 6:** Commit `feat: new selection bubble`
 
-### Task 4: Popup viết câu và lịch sử
+### Task 4: Rewrite popup and history
 
 **Files:** Create `popup.html`, `popup.js`; Modify `manifest.json` (`action.default_popup`), `lib.js`, `test.js`
 
-**Interfaces — Consumes:** message `rewrite`, `storage.session.rewrite|history`, `ui.js`. **Produces:** `isStale(state, now): boolean` trong `lib.js`.
+**Interfaces — Consumes:** message `rewrite`, `storage.session.rewrite|history`, `ui.js`. **Produces:** `isStale(state, now): boolean` in `lib.js`.
 
 - [ ] **Step 1: Test**
 ```js
@@ -148,15 +148,15 @@ assert.ok(!L.isStale({ status: 'loading', startedAt: 0 }, 29000));
 assert.ok(!L.isStale({ status: 'done', startedAt: 0 }, 99999));
 ```
 - [ ] **Step 2:** `node test.js` → FAIL
-- [ ] **Step 3:** Cài `isStale`, popup rộng 560px theo mục "Cửa sổ viết câu", "Lịch sử", "Trạng thái lỗi": nháp trong `storage.session`, vẽ từ `onChanged`, xoá/hoàn tác, mở lại mục lịch sử, tốc độ đọc.
-- [ ] **Step 4:** `node test.js && node --check popup.js` → PASS. Thử: đóng popup khi đang tải, dán 600 ký tự, xoá rồi hoàn tác, thiếu key.
+- [ ] **Step 3:** Implement `isStale`, and the 560px popup per the sections "Rewrite window", "History", "Error states": draft in `storage.session`, render from `onChanged`, clear/undo, reopen a history entry, reading speed.
+- [ ] **Step 4:** `node test.js && node --check popup.js` → PASS. Try: close the popup while loading, paste 600 characters, clear then undo, missing key.
 - [ ] **Step 5:** Commit `feat: rewrite popup with session history`
 
-### Task 5: Cài đặt và kiểm tra tổng
+### Task 5: Settings and overall check
 
 **Files:** Modify `options.html`, `options.js`
 
-- [ ] **Step 1:** Nút "Kiểm tra key" gửi `checkKey`, hiện kết quả theo `errorKind` trong vùng `role="status"`; dùng `tokens.css`.
+- [ ] **Step 1:** The "Kiểm tra key" (Check key) button sends `checkKey` and shows the result by `errorKind` in a `role="status"` region; uses `tokens.css`.
 - [ ] **Step 2:** `node test.js` → PASS
-- [ ] **Step 3:** Người dùng thử với key thật theo mục "Kiểm tra" của spec và "Review Focus" ở trên; sáng và tối.
+- [ ] **Step 3:** The user tests with a real key following the spec's "Testing" section and the "Review Focus" above; light and dark.
 - [ ] **Step 4:** Commit `feat: key check on options page`

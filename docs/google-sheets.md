@@ -1,48 +1,50 @@
-# Lưu lịch sử vào Google Sheets (mỗi người một Sheet trong Drive của họ)
+# Saving history to Google Sheets (one Sheet per user, in their own Drive)
 
-Người dùng: **Cài đặt → Kết nối Google → chọn tài khoản → Cho phép**.
-Extension tạo Sheet "AI Translate – Lịch sử" trong Drive của họ và thêm một hàng cho mỗi mục lịch sử mới.
-Quyền: `drive.file` (chỉ thấy file extension tự tạo) và `email` (để hiện tài khoản đã kết nối).
+User: **Settings → Sign in with Google → pick an account → Allow**.
+The extension creates the Sheet "AI Translate – History" in their Drive and adds one row per new history entry.
+Scopes: `drive.file` (only sees files the extension created) and `email` (to show which account is connected).
 
-Đăng nhập dùng `chrome.identity.launchWebAuthFlow`, nên chạy được trên Chrome, Brave, Edge, Arc…
+Sign-in uses `chrome.identity.launchWebAuthFlow`, so it works on Chrome, Brave, Edge, Arc…
 
-## Cài đặt một lần (người phát triển)
+## One-time setup (developer)
 
-1. `manifest.json` có `key` nên ID extension cố định: `njoecjgpcpnoikaokklkkpkdclhlfanj`.
-2. Google Cloud, cùng một project:
-   - Bật **Google Sheets API** và **Google Drive API** (Drive API để tìm lại file cũ khi kết nối lại).
-   - **Google Auth Platform → Data Access**: thêm scope `.../auth/drive.file` và `email`.
-   - **Audience**: thêm Test users (hoặc Publish app để mở cho mọi người).
+1. `manifest.json` has a `key`, so the extension ID is fixed: `njoecjgpcpnoikaokklkkpkdclhlfanj`.
+2. Google Cloud, in one project:
+   - Enable the **Google Sheets API** and the **Google Drive API** (Drive is used to find the old file again on reconnect).
+   - **Google Auth Platform → Data Access**: add the scopes `.../auth/drive.file` and `email`.
+   - **Audience**: add Test users (or Publish app to open it to everyone).
    - **Clients → Create client → Web application**,
      *Authorized redirect URIs*: `https://njoecjgpcpnoikaokklkkpkdclhlfanj.chromiumapp.org/`
-3. Dán Client ID vào `CLIENT_ID` trong `background.js`.
+3. Paste the Client ID into `CLIENT_ID` in `background.js`.
 
-## Ghi chú
-- Token sống ~1 giờ, extension tự gia hạn không cần mở cửa sổ. Nếu gia hạn không được (đã đăng xuất Google…),
-  các hàng chờ trong hàng đợi và trang Cài đặt hiện nút **Đăng nhập lại**; giữ tối đa 500 hàng.
-  Hàng chờ được tự gửi lại mỗi phút (`chrome.alarms`), và giao diện ghi rõ lý do (mất mạng hay cần đăng nhập).
-- File bị xoá hẳn: lần gửi kế tiếp tự tìm/tạo file mới rồi ghi tiếp.
-- Đăng nhập lại bằng tài khoản Google khác bị từ chối; muốn đổi tài khoản thì ngắt kết nối trước.
-- Kết nối: tìm file extension đã tạo (theo thẻ `appProperties.aiTranslate = history2`), không có mới tạo file
-  **AI Translate – History** kèm hàng tiêu đề. File định dạng cũ (thẻ `history`, cột tiếng Việt) không được dùng nữa.
-- Ngắt kết nối: chỉ quên token trên máy, không thu hồi quyền (để lần sau còn tìm thấy file). Muốn gỡ quyền hẳn:
-  myaccount.google.com → Bảo mật → Ứng dụng bên thứ ba.
-- Hai chiều: khi kết nối và khi mở popup (tối đa 1 lần/phút), các hàng trong Sheet được kéo về lịch sử popup,
-  kể cả từ máy khác.
-- Xoá: nút thùng rác ở từng mục, hoặc **Chọn** → tick nhiều mục / **Chọn tất cả** → **Xoá**; luôn hỏi xác nhận ngay tại chỗ bấm (trong mục, hoặc trên thanh chọn).
-  Mục bị xoá khỏi phiên, khỏi hàng chờ và khỏi Sheet (mọi hàng trùng). Không xoá được trên Sheet (mất mạng…) thì
-  không xoá gì, để mục không quay lại ở lần kéo sau.
-- Popup chỉ hiện 10 mục gần nhất; nút **Xem tất cả lịch sử** mở chính popup trong một tab (`popup.html?full`):
-  vẫn viết câu được, còn lịch sử là toàn bộ Sheet + phiên hiện tại, 20 mục mỗi trang.
-- Cột tab `History` (tên luôn bằng tiếng Anh, mỗi mục một hàng):
+## Notes
+- A token lives ~1 hour; the extension renews it without opening a window. If renewal fails (signed out of Google…),
+  rows wait in the queue and Settings shows a **Sign in again** button; at most 500 rows are kept.
+  Queued rows are resent every minute (`chrome.alarms`), and the UI says why (offline or sign-in needed).
+- File deleted for good: the next send finds or creates a new file and carries on.
+- Signing in again with a different Google account is refused; disconnect first to switch accounts.
+- Connect: finds the file the extension created (by the tag `appProperties.aiTranslate = history2`); if there is none, creates
+  **AI Translate – History** with a header row. Old-format files (tag `history`, Vietnamese column names) are no longer used.
+- Disconnect: only forgets the token on this device, does not revoke access (so the file is found again next time). To remove
+  access completely: myaccount.google.com → Security → Third-party apps.
+- Two-way: on connect and when the popup opens (at most once a minute), rows in the Sheet are pulled into the popup history,
+  including those from other devices.
+- Delete: the trash button on each entry, or **Select** → tick several / **Select all** → **Delete**; always asks for
+  confirmation right where you clicked (in the entry, or in the selection bar).
+  The entry is removed from the session, the queue and the Sheet (every matching row). If the Sheet delete fails (offline…),
+  nothing is deleted, so the entry does not come back on the next pull.
+- The popup shows only the 10 latest entries; **See all history** opens the popup itself in a tab (`popup.html?full`):
+  rewriting still works, and the history is the whole Sheet + the current session, 20 entries per page.
+- Columns of the `History` tab (names always in English, one entry per row):
   Time, Type (`select`/`rewrite`), Source, Source language, Target language, Result, Result meaning, Polite result, Polite meaning.
-  Ngôn ngữ là mã (`vi`, `en`, `zh-CN`…). Chỉ mục viết câu được lưu; hàng `select` chỉ còn từ bản cũ (bôi đen từng được lưu),
-  Source language là ngôn ngữ chọn hoặc tự nhận diện, Result là bản dịch.
-  Mục viết câu: Source language là "Write in", Result/Polite result là câu viết lại, cột Meaning là nghĩa bằng ngôn ngữ nhập.
-- File Sheet là database của extension: tab `History` (lịch sử, như trên) và tab `Settings`
-  (cột `Key | Value | Updated at`, mỗi cài đặt một hàng): `apiKey`, `translateFrom`, `translateTo`, `writeFrom`, `writeTo`, `mode`, `rate`.
-  - Đồng bộ khi kết nối, khi mở popup và ngay khi đổi một cài đặt; lỗi mạng thì thử lại mỗi phút (`settingsDirty`).
-  - Mỗi key: lần sửa sau thắng (`settingsTime` trên máy, `Updated at` trên Sheet). Giá trị chưa từng sửa trên máy
-    nhường cho giá trị trên Sheet, nên máy mới đăng nhập là nhận đủ cài đặt. Xoá một cài đặt ghi `''` lên Sheet.
-  - API key nằm dạng chữ thường trong Sheet (người dùng đã chọn vậy): đừng chia sẻ file.
-  - File tạo trước khi có tab `Settings` được thêm tab này (và đổi tên tab đầu thành `History`) ở lần đồng bộ đầu.
+  Languages are codes (`vi`, `en`, `zh-CN`…). Only rewrites are saved; `select` rows only remain from older versions (selections
+  used to be saved), where Source language is the chosen or detected language and Result is the translation.
+  Rewrite entries: Source language is "Write in", Result/Polite result are the rewritten sentences, the Meaning columns are the
+  meaning in the input language.
+- The Sheet is the extension's database: the `History` tab (history, as above) and the `Settings` tab
+  (columns `Key | Value | Updated at`, one setting per row): `apiKey`, `translateFrom`, `translateTo`, `writeFrom`, `writeTo`, `mode`, `rate`.
+  - Synced on connect, when the popup opens and right after a setting changes; on network errors it retries every minute (`settingsDirty`).
+  - Per key, the later edit wins (`settingsTime` on the device, `Updated at` in the Sheet). A value never edited on the device
+    yields to the Sheet's, so a newly signed-in device gets every setting. Clearing a setting writes `''` to the Sheet.
+  - The API key is stored as plain text in the Sheet (the user chose this): do not share the file.
+  - Files created before the `Settings` tab existed get it added (and their first tab renamed to `History`) on the first sync.

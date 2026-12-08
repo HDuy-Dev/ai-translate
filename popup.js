@@ -112,7 +112,7 @@ function submit() {
   chrome.runtime.sendMessage({ type: 'rewrite', input: text });
 }
 
-// Delete: a trash button on each entry, or "Chọn" to tick several (or all).
+// Delete: a trash button on each entry, or "Select" to tick several (or all).
 // Both ask right where the click was: the entry itself, or the select bar.
 let selecting = false;
 const selected = new Set(); // historyKey of ticked entries

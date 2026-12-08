@@ -1,2 +1,2 @@
-Plus Jakarta Sans (400, 500) và Charis SIL (400), tải từ cdn.jsdelivr.net/fontsource.
-Cả hai theo giấy phép SIL Open Font License 1.1: https://openfontlicense.org
+Plus Jakarta Sans (400, 500) and Charis SIL (400), downloaded from cdn.jsdelivr.net/fontsource.
+Both are under the SIL Open Font License 1.1: https://openfontlicense.org

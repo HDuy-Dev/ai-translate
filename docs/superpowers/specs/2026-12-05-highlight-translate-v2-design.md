@@ -1,128 +1,128 @@
-# Highlight Translate v2: thiết kế
+# Highlight Translate v2: design
 
-## Mục đích
-Người làm IT ở Việt Nam đọc và viết tiếng Anh công việc: bôi đen để hiểu nghĩa, gõ câu để có cách viết đúng ngữ điệu, nghe và chép câu tiếng Anh.
+## Purpose
+IT workers in Vietnam read and write work English: highlight text to understand it, type a sentence to get it written in the right tone, listen to English sentences and copy them.
 
-## Phạm vi
-Có: khung bôi đen (trực tiếp / theo ngữ cảnh), cửa sổ viết câu (Chat / Polite), IPA, đọc và chép tiếng Anh.
-Có thêm: nút xoá nhanh câu cũ, lịch sử trong phiên.
-Không: lịch sử lưu lâu dài, phím tắt, tài khoản, đồng bộ, ngôn ngữ ngoài Anh–Việt, tắt theo từng trang, thu âm.
+## Scope
+In: highlight bubble (direct / contextual), rewrite window (Chat / Polite), IPA, English listening and copying.
+Also in: a quick button to clear the previous sentence, in-session history.
+Out: persistent history, keyboard shortcuts, accounts, sync, languages other than English–Vietnamese, per-site disabling, voice recording.
 
-## Ràng buộc
-- Chrome MV3, JavaScript thuần, không build, không thư viện (như code hiện tại).
-- Miễn phí: Google Dịch cho trực tiếp, Gemini (key người dùng tự nhập) cho ngữ cảnh và viết câu.
+## Constraints
+- Chrome MV3, plain JavaScript, no build, no libraries (as in the current code).
+- Free: Google Translate for direct mode, Gemini (user supplies their own key) for context and rewriting.
 
-## Cách tiếp cận
-1. **(Chọn)** Mở rộng code hiện tại; service worker gọi mọi API; popup và content script chỉ hiển thị. Ít code mới, popup đóng không mất kết quả.
-2. Popup tự gọi Gemini: đơn giản hơn nhưng đóng popup là mất request đang chạy.
-3. Viết lại bằng React/Vite: giao diện dễ tổ chức hơn, thêm bước build không cần thiết.
+## Approach
+1. **(Chosen)** Extend the current code; the service worker calls every API; the popup and content script only display. Little new code, and closing the popup does not lose the result.
+2. The popup calls Gemini itself: simpler, but closing the popup kills the running request.
+3. Rewrite in React/Vite: easier UI structure, but adds an unnecessary build step.
 
-Người dùng đã chọn: đưa toàn bộ kết quả review vào, và **bôi đen là dịch ngay**.
+The user chose: include all review results, and **highlighting translates immediately**.
 
-## Giao diện (theo bản vẽ v4 đã xem)
+## UI (per the v4 mockup that was reviewed)
 
-### Màu và chữ
-| Vai trò | Sáng | Tối |
+### Colors and type
+| Role | Light | Dark |
 |---|---|---|
-| Brand (nền nút, track) | #85CED1 | #85CED1 |
-| Chữ trên brand | #0B3B3D | #0B3B3D |
-| Chữ/icon nhấn | #1D5F62 | #85CED1 |
-| Chữ phụ, mờ, placeholder | #6B6A64 | #A8A79F |
-| Cam (Polite) | #C2410C trên #FFF7ED | #FB923C trên rgba(251,146,60,.12) |
-| Viền ô nhập | #3A8C90 1px | #3A8C90 1px |
-| Viền thẻ | #C9E9EA 1px | rgba(133,206,209,.28) |
+| Brand (button background, track) | #85CED1 | #85CED1 |
+| Text on brand | #0B3B3D | #0B3B3D |
+| Accent text/icon | #1D5F62 | #85CED1 |
+| Secondary, muted, placeholder text | #6B6A64 | #A8A79F |
+| Orange (Polite) | #C2410C on #FFF7ED | #FB923C on rgba(251,146,60,.12) |
+| Input border | #3A8C90 1px | #3A8C90 1px |
+| Card border | #C9E9EA 1px | rgba(133,206,209,.28) |
 
-- Sáng/tối theo `prefers-color-scheme`.
-- Font: Plus Jakarta Sans đóng gói trong extension (không tải từ web); IPA dùng Charis SIL đóng gói, 14px.
-- Câu tiếng Anh 16px; chữ nhỏ nhất 12px.
-- `:focus-visible`: outline 2px màu nhấn, offset 2px. Nút 36px.
+- Light/dark follows `prefers-color-scheme`.
+- Fonts: Plus Jakarta Sans bundled in the extension (not loaded from the web); IPA uses bundled Charis SIL, 14px.
+- English sentences 16px; smallest text 12px.
+- `:focus-visible`: 2px outline in the accent color, offset 2px. Buttons 36px.
 
-### Khung bôi đen (320px)
-- Dòng chính là bản dịch, to nhất. Nguồn tiếng Anh + IPA + loa + chép ở trên.
-- Bôi đen tiếng Việt: nguồn ở trên (chữ phụ), bản tiếng Anh là dòng chính kèm IPA, loa, chép.
-- Trực tiếp: loại từ và vài từ đồng nghĩa nếu có. Ngữ cảnh: một câu giải thích.
-- Cuối khung: công tắc "✨ Theo ngữ cảnh" (mặc định tắt, nhớ lựa chọn) và nút cài đặt. Công tắc bật: viền #1D5F62 1.5px, núm #0B3B3D; tắt: viền và núm #6F6E68; `role="switch"`.
-- Gạt công tắc thì dịch lại ngay đoạn đang chọn.
-- Có bóng đổ để tách khỏi trang.
-- Đoạn dài: phần nguồn kẹp 2 dòng kèm "Xem thêm"; hàng công tắc ghim ở đáy; chỉ phần giữa cuộn.
-- Đang tải: skeleton trong khung, công tắc vẫn dùng được. Trực tiếp mất mạng hoặc bị giới hạn: thông báo kèm nút "Thử lại".
+### Highlight bubble (320px)
+- The main line is the translation, largest. English source + IPA + speaker + copy above it.
+- Highlighting Vietnamese: source on top (secondary text), the English version is the main line with IPA, speaker, copy.
+- Direct: part of speech and a few synonyms if available. Contextual: one explanatory sentence.
+- At the bottom of the bubble: the "✨ Theo ngữ cảnh" (✨ In context) switch (off by default, remembers the choice) and a settings button. Switch on: border #1D5F62 1.5px, knob #0B3B3D; off: border and knob #6F6E68; `role="switch"`.
+- Flipping the switch re-translates the current selection immediately.
+- Has a drop shadow to separate it from the page.
+- Long selection: the source part is clamped to 2 lines with "Xem thêm" (See more); the switch row is pinned at the bottom; only the middle part scrolls.
+- Loading: skeleton inside the bubble, the switch stays usable. Direct mode offline or rate-limited: a message with a "Thử lại" (Retry) button.
 
-### Cửa sổ viết câu (rộng 560px, cao tối đa 600px, cuộn được)
-- Tiêu đề, nút tốc độ đọc 1x/0.75x (icon loa cạnh số, tooltip "Tốc độ đọc"), cài đặt.
-- Nút xoá (icon, `aria-label="Xoá, viết câu mới"`) ở góc ô nhập (chừa padding phải để chữ không chui dưới nút), hiện khi có chữ hoặc kết quả: xoá ô nhập, nháp và kết quả đang hiển thị, đưa focus về ô nhập. Không xoá lịch sử. Sau khi xoá hiện "Đã xoá · Hoàn tác" trong 5 giây; hoàn tác khôi phục cả câu và kết quả.
-- Ô nhập tự giãn tối đa khoảng 5 dòng rồi cuộn; bộ đếm /500; không có nhãn chữ hiển thị (có `aria-label`), placeholder "Gõ tiếng Việt, tiếng Anh hoặc trộn cả hai…". Quá 500: bộ đếm đỏ kèm chữ "Quá dài" và khoá "Viết lại", không cắt âm thầm.
-- Nút "Viết lại" (không có phím tắt).
-- Có kết quả thì cuộn tới thẻ đầu tiên.
-- Hai thẻ xếp chồng: "Chat · Slack/Teams · A1" và "Polite · Email/Formal · A2/B1": câu Anh, IPA, nghĩa Việt, loa, chép.
+### Rewrite window (560px wide, max 600px tall, scrollable)
+- Title, reading speed button 1x/0.75x (speaker icon next to the number, tooltip "Tốc độ đọc" (Reading speed)), settings.
+- Clear button (icon, `aria-label="Xoá, viết câu mới"` (Clear, write a new sentence)) in the corner of the input (leave right padding so text does not slide under the button), shown when there is text or a result: clears the input, the draft and the displayed result, and returns focus to the input. Does not clear history. After clearing it shows "Đã xoá · Hoàn tác" (Cleared · Undo) for 5 seconds; undo restores both the sentence and the result.
+- The input auto-grows up to about 5 lines, then scrolls; counter /500; no visible text label (has an `aria-label`), placeholder "Gõ tiếng Việt, tiếng Anh hoặc trộn cả hai…" (Type Vietnamese, English or a mix of both…). Over 500: the counter turns red with the text "Quá dài" (Too long) and "Viết lại" is locked, no silent truncation.
+- "Viết lại" (Rewrite) button (no keyboard shortcut).
+- When a result exists, scroll to the first card.
+- Two stacked cards: "Chat · Slack/Teams · A1" and "Polite · Email/Formal · A2/B1": English sentence, IPA, Vietnamese meaning, speaker, copy.
 
-- Mục "Lịch sử" ở dưới cùng, thu gọn được, mới nhất ở trên.
+- A "Lịch sử" (History) section at the very bottom, collapsible, newest on top.
 
-### Lịch sử
-- Gồm cả bản dịch khi bôi đen và câu đã viết lại.
-- Lưu trong `chrome.storage.session` (mất khi đóng trình duyệt hoặc tải lại extension), do service worker ghi, tối đa **30 câu viết lại và 30 bản dịch bôi đen, giới hạn riêng**. Trùng khi cùng loại và cùng nguồn (trực tiếp và ngữ cảnh của cùng đoạn là một mục, giữ kết quả mới nhất); mục trùng được đưa lên đầu.
-- Mỗi mục: loại, thời gian, nguồn, kết quả. Hiện câu tiếng Anh và nghĩa Việt, có loa và chép tiếng Anh. Mỗi mục cắt tối đa 2 dòng; mục viết câu hiện câu Chat. Mục viết câu có chevron và hover: bấm thì đưa câu nguồn và hai thẻ kết quả lên đầu popup. Nếu ô nhập đang có câu chưa viết lại, câu đó bị thay và hiện "Hoàn tác" trong 5 giây. Loa và chép của mục không kích hoạt mở lại.
-- Có nút "Xoá lịch sử", cũng có "Đã xoá · Hoàn tác" trong 5 giây. Đóng popup thì hết quyền hoàn tác. Trạng thái trống: "Chưa có gì trong phiên này".
-- Chỉ ghi kết quả thành công; chuỗi bị bộ lọc bí mật chặn thì không bao giờ vào lịch sử.
+### History
+- Includes both highlight translations and rewritten sentences.
+- Stored in `chrome.storage.session` (lost when the browser is closed or the extension reloads), written by the service worker, at most **30 rewrites and 30 highlight translations, limits kept separate**. Duplicates are the same type and same source (direct and contextual for the same selection are one entry, keeping the newest result); a duplicate entry moves to the top.
+- Each entry: type, time, source, result. Shows the English sentence and the Vietnamese meaning, with speaker and English copy. Each entry is clamped to 2 lines; rewrite entries show the Chat sentence. Rewrite entries have a chevron and hover: clicking puts the source sentence and the two result cards at the top of the popup. If the input holds a sentence not yet rewritten, it is replaced and "Hoàn tác" (Undo) shows for 5 seconds. The entry's speaker and copy do not trigger reopening.
+- A "Xoá lịch sử" (Clear history) button, also with "Đã xoá · Hoàn tác" (Cleared · Undo) for 5 seconds. Closing the popup ends the right to undo. Empty state: "Chưa có gì trong phiên này" (Nothing in this session yet).
+- Only successful results are recorded; strings blocked by the secret filter never enter history.
 
-### Quy tắc chung cho loa và chép
-Chỉ có icon (kèm `aria-label`), **luôn dùng tiếng Anh**. Chép xong icon thành ✓ 1,5 giây và vùng `role="status"` đọc "Đã sao chép".
+### Common rules for speaker and copy
+Icon only (with `aria-label`), **always English**. After copying the icon becomes ✓ for 1.5 seconds and a `role="status"` region announces "Đã sao chép" (Copied).
 
-## Hành vi
+## Behavior
 
-### Bộ lọc trước khi gửi (chung cho khung bôi đen và cửa sổ viết câu)
-- Nằm trong service worker, chạy trước **mọi** lần gọi API bên ngoài (Google, Gemini, từ điển).
-- Chuỗi giống bí mật: URL, email, chuỗi liền ≥20 ký tự trộn chữ và số, JWT, key có tiền tố quen thuộc (`sk-`, `ghp_`, `AIza`).
-- Đoạn bôi đen hoặc câu nhập chứa chuỗi đó thì không gửi và hiện "Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng". Đoạn ngữ cảnh xung quanh thì che chuỗi đó rồi mới gửi.
-- Đoạn bôi đen tối đa 1000 ký tự; vượt quá thì hiện "Đoạn quá dài (tối đa 1000 ký tự)". Ngữ cảnh tối đa 600 ký tự mỗi bên.
-- Bộ lọc không nhận ra tên khách hàng hay nội dung nội bộ; thông báo quyền riêng tư phải nói rõ điều này.
+### Pre-send filter (shared by the bubble and the rewrite window)
+- Lives in the service worker, runs before **every** external API call (Google, Gemini, dictionary).
+- Secret-like strings: URLs, emails, unbroken strings of ≥20 characters mixing letters and digits, JWTs, keys with familiar prefixes (`sk-`, `ghp_`, `AIza`).
+- A selection or typed sentence containing such a string is not sent, and shows "Không gửi: đoạn này giống mật khẩu, key hoặc địa chỉ riêng" (Not sent: this text looks like a password, key or private address). Surrounding context has the string masked before sending.
+- A selection is at most 1000 characters; beyond that it shows "Đoạn quá dài (tối đa 1000 ký tự)" (Selection too long (max 1000 characters)). Context is at most 600 characters per side.
+- The filter does not recognize customer names or internal content; the privacy notice must say this clearly.
 
-### Khung bôi đen
-- Không tự dịch khi chọn trong `input`, `textarea`, `contenteditable`.
-- Áp dụng bộ lọc chung (mục "Bộ lọc trước khi gửi").
-- Lần đầu bật ngữ cảnh: hiện thông báo có hai nút "Đồng ý" và "Huỷ"; **chưa gửi gì** cho Gemini trước khi bấm "Đồng ý". "Huỷ" thì công tắc về tắt. Nội dung: đoạn bôi đen và tối đa 600 ký tự mỗi bên được gửi cho Gemini, gói miễn phí có thể dùng dữ liệu để cải thiện sản phẩm, đừng bật trên trang chứa dữ liệu nội bộ. Khi ngữ cảnh đang bật, công tắc luôn hiện trong khung và dòng nguồn ghi "đã gửi đoạn xung quanh cho Gemini".
-- Vị trí: đo sau mỗi lần render, kẹp trong viewport, lật lên trên nếu thiếu chỗ; `width:min(320px,100vw - 16px)`, `max-height:min(420px,80vh)`, cuộn được. Rect bằng 0 thì bỏ qua.
-- Mỗi request có `requestId` tăng dần; kết quả cũ bị bỏ.
-- Mouse bắt đầu trong khung thì không kích hoạt dịch mới; chặn lan sự kiện từ khung ra trang.
-- Esc đóng khung. Khung không tự cướp focus; không có phím tắt mở khung. Đóng khung thì dừng đọc.
-- `role="dialog"` có `aria-label`.
+### Highlight bubble
+- Does not auto-translate when selecting inside `input`, `textarea`, `contenteditable`.
+- Applies the shared filter (section "Pre-send filter").
+- First time context is turned on: shows a notice with two buttons "Đồng ý" (Agree) and "Huỷ" (Cancel); **nothing is sent** to Gemini before "Đồng ý" is clicked. "Huỷ" turns the switch back off. Content: the selection and up to 600 characters per side are sent to Gemini, the free tier may use data to improve its products, do not turn it on on pages holding internal data. While context is on, the switch is always shown in the bubble and the source line says "đã gửi đoạn xung quanh cho Gemini" (surrounding text sent to Gemini).
+- Position: measured after every render, clamped to the viewport, flipped above if there is not enough room; `width:min(320px,100vw - 16px)`, `max-height:min(420px,80vh)`, scrollable. A zero rect is ignored.
+- Each request has an incrementing `requestId`; stale results are dropped.
+- A mouse that starts inside the bubble does not trigger a new translation; events are stopped from propagating from the bubble to the page.
+- Esc closes the bubble. The bubble does not steal focus on its own; there is no shortcut to open it. Closing the bubble stops speech.
+- `role="dialog"` with an `aria-label`.
 
-### Cửa sổ viết câu
-- Lưu nháp vào `chrome.storage.session` khi gõ.
-- Service worker gọi Gemini và ghi `{input, status, result, error, requestId, startedAt}`; popup vẽ từ storage + `onChanged`. `loading` quá 30 giây coi là lỗi.
-- Đang chạy thì khoá nút. Cùng câu thì lấy từ cache.
-- Sửa câu sau khi có kết quả thì làm mờ kết quả (đã cũ).
-- Đang tải: skeleton (tắt animation khi `prefers-reduced-motion`).
+### Rewrite window
+- Saves the draft to `chrome.storage.session` while typing.
+- The service worker calls Gemini and writes `{input, status, result, error, requestId, startedAt}`; the popup renders from storage + `onChanged`. `loading` for more than 30 seconds counts as an error.
+- While running, the button is locked. The same sentence comes from cache.
+- Editing the sentence after a result exists dims the result (it is stale).
+- Loading: skeleton (animation off under `prefers-reduced-motion`).
 
-### Trạng thái lỗi (hiện tại chỗ, giữ nguyên câu đã nhập)
-| Tình huống | Hiển thị |
+### Error states (shown in place, keeping the typed sentence)
+| Situation | Display |
 |---|---|
-| Chưa có key | "Nhập key Gemini" + nút mở cài đặt (content script nhờ service worker mở) |
-| Key sai (400 API_KEY_INVALID, 403) | "Key không hợp lệ" + mở cài đặt |
-| 429 | "Hết lượt miễn phí, thử lại sau" (kèm giây nếu API trả về) |
-| Mất mạng / lỗi khác | thông báo + nút thử lại |
+| No key yet | "Nhập key Gemini" (Enter Gemini key) + a button to open settings (the content script asks the service worker to open it) |
+| Wrong key (400 API_KEY_INVALID, 403) | "Key không hợp lệ" (Invalid key) + open settings |
+| 429 | "Hết lượt miễn phí, thử lại sau" (Free quota used up, try again later) (with seconds if the API returns them) |
+| Offline / other error | a message + retry button |
 
-Khung bôi đen ở chế độ ngữ cảnh lỗi thì rơi về Google Dịch và ghi rõ lý do. Trang cài đặt thêm nút "Kiểm tra key".
+If the bubble in contextual mode errors, it falls back to Google Translate and states the reason. The settings page adds a "Kiểm tra key" (Check key) button.
 
 ### IPA
-- Trực tiếp: chỉ từ đơn, lấy từ `api.dictionaryapi.dev` (đã thử với "deploy"; cần thêm host permission). Không có thì ẩn dòng IPA.
-- Ngữ cảnh và viết câu: Gemini trả IPA (có thể sai, chấp nhận).
-- `dt=rm` của Google không trả phiên âm tiếng Anh trong lần thử, không dùng.
+- Direct: single words only, taken from `api.dictionaryapi.dev` (tried with "deploy"; needs an added host permission). If unavailable, hide the IPA line.
+- Context and rewrite: Gemini returns IPA (may be wrong, accepted).
+- Google's `dt=rm` did not return English phonetics in the trial, not used.
 
-### Đọc
-`speechSynthesis`, giọng `en-*` (ưu tiên giọng cài trên máy), chờ `voiceschanged`, `cancel()` trước khi đọc, chia câu dài theo câu. Tốc độ lưu trong storage, dùng chung hai nơi. Không có giọng tiếng Anh thì vô hiệu nút kèm giải thích.
+### Speech
+`speechSynthesis`, `en-*` voice (prefer voices installed on the machine), wait for `voiceschanged`, `cancel()` before speaking, split long text by sentence. The rate is stored in storage and shared by both places. With no English voice, disable the button with an explanation.
 
 ## Gemini
-Một request viết câu trả JSON `{chat:{en,ipa,vi}, polite:{en,ipa,vi}}`. Request ngữ cảnh trả `{english, ipa, translation, note}` (`english` là phía tiếng Anh dù nguồn là Anh hay Việt). Nội dung trang và câu người dùng được đặt trong thẻ và không được coi là chỉ dẫn.
+One rewrite request returns JSON `{chat:{en,ipa,vi}, polite:{en,ipa,vi}}`. The context request returns `{english, ipa, translation, note}` (`english` is the English side whether the source is English or Vietnamese). Page content and user sentences are placed in tags and must not be treated as instructions.
 
-## Kiểm tra
-- `node test.js`: parse kết quả, lọc chuỗi bí mật và giới hạn độ dài, giới hạn và khử trùng lịch sử theo loại, kẹp vị trí, phân loại lỗi.
-- Thử tay trong Chrome với key thật: hai chế độ, tiếng Việt, mép màn hình, đóng popup giữa chừng, sáng/tối.
+## Testing
+- `node test.js`: result parsing, secret-string filter and length limits, history limits and de-duplication by type, position clamping, error classification.
+- Manual test in Chrome with a real key: both modes, Vietnamese, screen edges, closing the popup midway, light/dark.
 
-## Để người xây dựng quyết
-Tách file, tên hàm, icon SVG, TTL cache.
+## Left to the builder
+File split, function names, SVG icons, cache TTL.
 
-## Chưa kiểm chứng
-Tên model `gemini-3.5-flash-lite` đã chạy được với key của người dùng (ảnh chụp ngày 2026-12-05). Hạn mức và điều khoản dữ liệu của gói miễn phí chưa xác minh.
+## Unverified
+The model name `gemini-3.5-flash-lite` worked with the user's key (screenshot dated 2026-12-05). The free tier's quota and data terms are not verified.
 
-## Phương án nhỏ hơn (nếu muốn)
-Bỏ font đóng gói: giảm file và code, đổi lại IPA hiển thị theo font máy.
+## Smaller option (if wanted)
+Drop the bundled fonts: fewer files and less code, in exchange for IPA rendering in the machine's font.
