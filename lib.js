@@ -224,7 +224,7 @@
     if (entry.type === 'rewrite') {
       if (!sameLang(r.to, writeTo) || !r[kind]) return null;
       src = r[kind]; sentence = src.text; meaning = src.meaning;
-    } else if (sameLang(r.to, writeTo)) { sentence = r.translation; meaning = entry.source; }
+    } else if (sameLang(r.to, writeTo)) { sentence = r.translation; meaning = entry.source; src = {}; } // result's ipa/reading/phrases describe the source
     else if (sameLang(r.from, writeTo)) { sentence = entry.source; meaning = r.translation; }
     else return null;
     return { key: savedKey(sentence, writeTo), sentence, meaning: meaning || '', source: entry.source, lang: writeTo, from: r.from, kind,

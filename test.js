@@ -139,6 +139,9 @@ console.log('ok lib');
   const enToVi = { type: 'translate', source: 'Pushed back to Friday.', result: { from: 'en', to: 'vi', translation: 'Dời sang thứ Sáu.' } };
   const s2 = L.studyItem(enToVi, 'translation', 'en', t0);
   assert.deepStrictEqual([s2.sentence, s2.meaning], ['Pushed back to Friday.', 'Dời sang thứ Sáu.']);
+  // IPA describes the source text, so it is dropped when the saved sentence is the translation
+  const s3 = L.studyItem({ type: 'translate', source: 'Đi thôi.', result: { from: 'vi', to: 'en', translation: "Let's go.", ipa: '/x/' } }, 'translation', 'en', t0);
+  assert.deepStrictEqual([s3.sentence, s3.meaning, s3.extra.ipa], ["Let's go.", 'Đi thôi.', '']);
   assert.strictEqual(L.studyItem({ type: 'translate', source: 'Bonjour', result: { from: 'fr', to: 'vi', translation: 'Chào' } }, 'translation', 'en', t0), null);
 
   // Review Focus 3: newer wins, removal is not resurrected
