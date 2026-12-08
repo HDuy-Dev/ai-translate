@@ -19,6 +19,7 @@
     dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z',
     language: 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6',
     pencil: 'M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5zM15 5l4 4',
+    external: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
     cards: 'M4 8h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM6 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2',
   };
   function icon(name) {
@@ -244,7 +245,12 @@
     let confirming = false;
     const button = (label, onclick, cls = 'btn') => el('button', { type: 'button', class: cls, onclick }, label);
     async function draw() {
-      const { sheet, sheetQueue = [], sheetError } = await chrome.storage.local.get(['sheet', 'sheetQueue', 'sheetError']);
+      const [{ sheet, sheetQueue = [], sheetError, saved = {} }, { writeTo }] = await Promise.all([chrome.storage.local.get(['sheet', 'sheetQueue', 'sheetError', 'saved']), getLangs()]);
+      // Same count as the popup's Review button: live items on the studied side.
+      const mine = Object.values(saved).filter(x => !x.deleted && sameLang(x.lang, writeTo));
+      const due = mine.filter(x => x.card && isDue(x.card, Date.now())).length;
+      const learn = mine.length ? el('div', { class: 'bar' }, el('button', { type: 'button', class: 'btn', onclick: () => chrome.tabs.create({ url: chrome.runtime.getURL('review.html') }) },
+        `Saved to learn · ${mine.length} ${mine.length === 1 ? 'sentence' : 'sentences'}, ${due} due today`, icon('external'))) : '';
       const waiting = sheet ? sheetQueue.length : 0;
       const lastError = sheetError && syncErrorText(sheetError);
       const shown = note || (lastError && { tone: 'bad', text: lastError });
@@ -253,17 +259,18 @@
       const about = el('p', { class: 'sub' }, 'Your history, settings and API key are kept in a Google Sheets file in your own Google Drive, not on our servers. Don\'t share it: it holds your API key.');
       const noteEl = shown?.text ? el('p', { class: shown.tone === 'bad' ? 'bad' : 'sub', role: shown.tone === 'bad' ? 'alert' : 'status' }, shown.text) : '';
       if (!sheet) return panel.replaceChildren(el('h2', {}, icon('cloudOff'), 'Not synced'), about,
-        sheetQueue.length ? el('p', { class: 'sub' }, `${sheetQueue.length} entries will be saved when you sign in.`) : '', noteEl,
+        sheetQueue.length ? el('p', { class: 'sub' }, `${sheetQueue.length} entries will be saved when you sign in.`) : '', learn, noteEl,
         el('div', { class: 'bar' }, button('Sign in with Google', connect, 'btn m')));
       const cancel = button('Cancel', () => { confirming = false; draw(); });
       panel.replaceChildren(
         el('h2', {}, icon('cloud'), 'Synced with Google'),
         el('p', { class: 'sub' }, 'Account: ', el('span', { class: 'who' }, sheet.email)),
         about,
+        learn,
         waiting ? el('p', { class: 'warn' }, `${waiting} entries not saved yet. Retrying every minute.`) : '',
         noteEl,
         ...(confirming
-          ? [el('p', { class: 'warn', role: 'alert' }, 'Disconnect? History on this device will be cleared and new history won\'t be saved. The file stays in your Drive; connecting again picks it up.'),
+          ? [el('p', { class: 'warn', role: 'alert' }, 'Disconnect? History and saved sentences on this device will be cleared and new history won\'t be saved. The file stays in your Drive; connecting again picks it up.'),
             el('div', { class: 'bar' }, button('Disconnect', disconnect, 'btn danger'), cancel)]
           : [el('div', { class: 'bar' },
             el('a', { class: 'btn m', href: sheet.url, target: '_blank', rel: 'noreferrer' }, 'Open file'),
@@ -286,7 +293,7 @@
       note = { text: 'Disconnected. The file is still in your Drive.' };
       draw();
     }
-    chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.sheet || c.sheetQueue || c.sheetError)) draw(); });
+    chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.sheet || c.sheetQueue || c.sheetError || c.saved || LANG_KEYS.some(k => c[k]))) draw(); });
     draw();
   }
 
