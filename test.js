@@ -78,6 +78,21 @@ assert.ok(L.sameLang('zh-CN', 'zh') && !L.sameLang('', ''));
 assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'auto', translateTo: 'zh-CN', back: 'vi' }).includes('into Chinese (China), using'));
 assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'vi', translateTo: 'zh-CN', back: 'vi' }).includes('The selected text is in Vietnamese.'));
 assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('The input may be Chinese (China), English or a mix of both.'));
+{
+  const p = B.rewritePrompt('Let try checkf it frist', { writeFrom: 'vi', writeTo: 'en' });
+  assert.ok(/kind/.test(p) && /correction/.test(p));
+  assert.ok(/mix/i.test(p) && /"rewrite"/.test(p)); // Review Focus 1: mixed input is a rewrite, said in the prompt
+  assert.ok(/Vietnamese/.test(p)); // why, meanings and reading are for a writeFrom speaker
+  const j = { kind: 'correction', correct: false, why: 'try + V-ing', phrases: [{ phrase: 'try checking', meaning: 'thử kiểm tra' }],
+    chat: { sentence: "Let's try checking it first.", meaning: 'Hãy thử…', ipa: '/lɛts/', reading: 'lét' },
+    polite: { sentence: 'Shall we try checking it first?', meaning: 'Chúng ta…' } };
+  const r = B.rewriteResult(j, { writeFrom: 'vi', writeTo: 'en' });
+  assert.deepStrictEqual(r.phrases, [{ text: 'try checking', meaning: 'thử kiểm tra' }]);
+  assert.deepStrictEqual([r.kind, r.correct, r.chat.ipa, r.polite.ipa], ['correction', false, '/lɛts/', '']);
+  const plain = B.rewriteResult({ ...j, kind: 'rewrite' }, { writeFrom: 'vi', writeTo: 'en' });
+  assert.deepStrictEqual([plain.why, plain.phrases, 'ipa' in plain.chat], ['', [], false]);
+  console.log('ok correction');
+}
 // Settings merge: per key the later change wins; a value never changed here gives way to the sheet's.
 {
   const t = Date.parse('2030-01-01T00:00:00Z');
@@ -252,10 +267,10 @@ console.log('ok lib');
     Object.assign(chrome.storage.local.m, { translateFrom: 'auto', translateTo: 'vi' });
     // Rewrite: whatever the input mixes, both versions are in writeTo, each with its meaning in writeFrom
     Object.assign(chrome.storage.local.m, { writeFrom: 'zh-CN', writeTo: 'en' });
-    globalThis.fetch = async () => reply(wrap({ chat: { sentence: 'a', meaning: 'b' }, polite: { sentence: 'c', meaning: 'd' } }));
+    globalThis.fetch = async () => reply(wrap({ kind: 'rewrite', chat: { sentence: 'a', meaning: 'b' }, polite: { sentence: 'c', meaning: 'd' } }));
     await B.rewrite('明天 meeting 9点');
     assert.deepStrictEqual(chrome.storage.session.m.rewrite.result,
-      { chat: { text: 'a', meaning: 'b' }, polite: { text: 'c', meaning: 'd' }, from: 'zh-CN', to: 'en' });
+      { chat: { text: 'a', meaning: 'b' }, polite: { text: 'c', meaning: 'd' }, from: 'zh-CN', to: 'en', kind: 'rewrite', correct: false, why: '', phrases: [] });
     Object.assign(chrome.storage.local.m, { writeFrom: 'vi', writeTo: 'en' });
     globalThis.fetch = before;
   }
@@ -278,7 +293,7 @@ console.log('ok lib');
       ['2026-01-03T00:00:00.000Z', 'select', 'old lookup', 'en', 'vi', 'tra cứu', '']]; // from before selections stopped being saved
     globalThis.fetch = async (u, init) => {
       if (u.includes('/oauth2/v3/userinfo')) return reply({ email: who });
-      if (u.includes('generativelanguage')) return reply(wrap({ chat: { sentence: 'a', meaning: 'b' }, polite: { sentence: 'c', meaning: 'd' } }));
+      if (u.includes('generativelanguage')) return reply(wrap({ kind: 'rewrite', chat: { sentence: 'a', meaning: 'b' }, polite: { sentence: 'c', meaning: 'd' } }));
       if (!/^https:\/\/(sheets|www)\.googleapis\.com/.test(u)) return before(u, init);
       const auth = init.headers.Authorization;
       if (down) throw new TypeError('Failed to fetch');
