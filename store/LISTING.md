@@ -20,7 +20,7 @@ Rebuild images + video: `cd promo && npm run render` (edit content in `promo/src
 **Name:** AI Translate
 
 **Summary (≤132 characters):**
-Translate and rewrite between 16 languages. Select text to see its meaning in context; write naturally, casual or polite.
+Translate and rewrite in 16 languages. See what text means in context, fix your sentences, save them and review what you learn.
 
 **Category:** Tools · **Language:** English
 
@@ -35,13 +35,22 @@ SELECT TO TRANSLATE
 • IPA pronunciation and read-aloud for words and phrases, at the speed you choose.
 • Copy with one click. Pick your languages right in the card.
 
-REWRITE
-• Write in any of the 16 languages, the target language or a mix of both, and rewrite into any other.
+TRANSLATE OR REWRITE FROM THE TOOLBAR
+• The toolbar popup has two modes. Translate uses the same languages as select-to-translate.
+• Rewrite: write in any of the 16 languages, the target language or a mix of both, and rewrite into any other.
 • Get two versions: a casual one for chat (Slack, Teams) and a polite one for email.
 • Each version comes with its meaning in your language, so you know exactly what you're sending.
+• Already wrote it in the target language? See the correction with your mistakes highlighted. Details adds why, phrases to remember and the IPA or reading.
+• Each mode keeps its own history.
+
+SAVE AND REVIEW
+• Save any result or history entry to learn it.
+• The review page lists your saved sentences and practises them: flashcards, translate & type, reorder the words, listen & write.
+• With your AI key, more exercises: fill the gap, multiple choice, find the error, change the tone, make a new sentence.
+• Rate yourself Again, Hard, Good or Easy, and each sentence comes back when it is due (spaced repetition).
 
 YOUR HISTORY, IN YOUR GOOGLE DRIVE (optional)
-• Connect Google and your rewrites and settings are saved to a Google Sheets file in your own Drive.
+• Connect Google and your history, saved sentences and settings are saved to a Google Sheets file in your own Drive.
 • Same history and settings on every computer you use.
 • Delete entries from the popup and they are removed from the Sheet too.
 
@@ -56,17 +65,17 @@ FREE AND PRIVATE
 ## Privacy practices (tab "Privacy")
 
 **Single purpose:**
-Translate text the user selects on web pages and rewrite sentences the user types into another language.
+Translate text the user selects on web pages and rewrite sentences the user types into another language, and help the user review the sentences they save.
 
 **Permission justifications:**
 
 | Permission | Justification |
 |---|---|
-| `storage` | Saves the user's language choices, API keys, reading speed and recent history on the device. |
+| `storage` | Saves the user's language choices, API keys, reading speed, recent history, saved sentences and review progress on the device. |
 | `identity` | Optional "Sign in with Google" so the user can save history and settings to a Google Sheets file in their own Drive. |
 | `alarms` | Retries saving history to the user's Google Sheet every minute when the network or sign-in was unavailable. |
 | Host `translate.googleapis.com`, `clients5.google.com` | Translates the text the user selects. |
-| Host `generativelanguage.googleapis.com`, `api.groq.com` | Calls Gemini or Groq with the user's own API key for in-context translation and rewriting. |
+| Host `generativelanguage.googleapis.com`, `api.groq.com` | Calls Gemini or Groq with the user's own API key for in-context translation, rewriting and review exercises. |
 | Host `api.dictionaryapi.dev` | Gets the IPA pronunciation of a selected English word. |
 | Host `sheets.googleapis.com`, `www.googleapis.com/drive/*`, `www.googleapis.com/oauth2/*` | Reads and writes the history Sheet the extension created in the user's Drive, and shows which account is connected. |
 | Content script on all sites | The translation card must appear on whatever page the user is reading when they select text. It does nothing until the user selects text. |
