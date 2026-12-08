@@ -227,7 +227,7 @@
       onSave && { label: saved ? 'Remove from review' : 'Save to learn', icon: 'bookmark', onSelect: onSave },
       onDelete && { label: 'Delete', icon: 'trash', danger: true, onSelect: askDelete },
     ].filter(Boolean);
-    const more = menu.length && menuButton('More actions', menu);
+    const more = menu.length && menuButton(`More actions: ${result.length > 60 ? result.slice(0, 59) + '…' : result}`, menu); // names the entry, kept short
     if (more) top.append(more);
     const row = el('div', { class: rewrite ? 'item rw' : 'item' },
       el('div', { class: 'top' }, box, open, top),

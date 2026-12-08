@@ -157,7 +157,7 @@ console.log('ok lib');
   assert.deepStrictEqual(L.studyItem(fix, 'chat', 'en', t0).extra, { ipa: '/lɛts/', reading: 'lét', phrases: [{ text: "let's", meaning: 'hãy' }] });
   const enToVi = { type: 'translate', source: 'Pushed back to Friday.', result: { from: 'en', to: 'vi', translation: 'Dời sang thứ Sáu.' } };
   const s2 = L.studyItem(enToVi, 'translation', 'en', t0);
-  assert.deepStrictEqual([s2.sentence, s2.meaning], ['Pushed back to Friday.', 'Dời sang thứ Sáu.']);
+  assert.deepStrictEqual([s2.sentence, s2.meaning, s2.from], ['Pushed back to Friday.', 'Dời sang thứ Sáu.', 'vi']); // from: the meaning's language
   // IPA describes the source text, so it is dropped when the saved sentence is the translation
   const s3 = L.studyItem({ type: 'translate', source: 'Đi thôi.', result: { from: 'vi', to: 'en', translation: "Let's go.", ipa: '/x/' } }, 'translation', 'en', t0);
   assert.deepStrictEqual([s3.sentence, s3.meaning, s3.extra.ipa], ["Let's go.", 'Đi thôi.', '']);
@@ -529,6 +529,42 @@ console.log('ok lib');
     const put = calls.find(c => c.url.endsWith('values:batchUpdate'));
     assert.deepStrictEqual(put.body.data[0].values[0], B.SAVED_HEADER);
     assert.strictEqual(put.body.data[0].values.length, 3);
+    // a key twice in the sheet: the newest copy wins, so a newer tombstone above an older live row keeps it removed;
+    // the rewrite blanks the rows below the new table
+    const kLive = { ...a, key: 'k', savedAt: 1000, updatedAt: 1000 }, kGone = { ...kLive, deleted: true, updatedAt: 2000 };
+    let rows = [kGone, kLive, kLive, kLive].map(B.savedRowOf);
+    calls.length = 0;
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url: String(url), body: init.body && JSON.parse(init.body) });
+      if (String(url).includes('Saved!A2:L')) return reply({ values: rows });
+      return reply({});
+    };
+    await B.syncSaved();
+    assert.ok(chrome.storage.local.m.saved.k.deleted);
+    const table = calls.find(c => c.url.endsWith('values:batchUpdate')).body.data[0].values;
+    assert.strictEqual(table.length, 1 + 3 + 1); // header, a, b, k, then one blank over the 4th old row
+    assert.ok(table.at(-1).every(v => v === ''));
+    // disconnected while the sheet was being read: nothing is written back here or to the sheet
+    rows = [B.savedRowOf({ ...a, key: 'z', updatedAt: Date.now() + 1000 })];
+    const read = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('Saved!A2:L')) for (const k of ['sheet', 'saved']) delete chrome.storage.local.m[k];
+      return read(url, init);
+    };
+    calls.length = 0;
+    await B.syncSaved();
+    assert.ok(!('saved' in chrome.storage.local.m));
+    assert.ok(!calls.some(c => c.url.endsWith('values:batchUpdate')));
+    // disconnect sends a change still waiting for the 2s push before it wipes the device
+    globalThis.fetch = read;
+    rows = [];
+    chrome.storage.local.m.sheet = { id: 'S' };
+    chrome.storage.local.m.saved = { p: { ...a, key: 'p', updatedAt: Date.now() } };
+    chrome.storage.local.m.savedDirty = true;
+    calls.length = 0;
+    await B.disconnectSheet();
+    assert.strictEqual(calls.find(c => c.url.endsWith('values:batchUpdate')).body.data[0].values[1][0], 'p');
+    assert.ok(!('saved' in chrome.storage.local.m) && !('savedDirty' in chrome.storage.local.m) && !('sheet' in chrome.storage.local.m));
     globalThis.fetch = before;
     delete chrome.storage.local.m.sheet;
     console.log('ok saved store');
@@ -543,6 +579,8 @@ console.log('ok lib');
     assert.ok((await B.exercise({ type: 'choice', key: 'k1' })).error); // 2 options is rejected
     globalThis.fetch = async () => reply(wrap({ prompt: "Let's try ____ it first.", answer: 'checking', why: 'V-ing' }));
     assert.strictEqual((await B.exercise({ type: 'gap', key: 'k1' })).exercise.answer, 'checking');
+    chrome.storage.local.m.saved.k2 = { ...item, key: 'k2', sentence: 'see https://x.io' }; // a sheet cell edited by hand
+    assert.strictEqual((await B.exercise({ type: 'gap', key: 'k2' })).error.kind, 'secret');
     console.log('ok exercises');
   }
   console.log('ok background');

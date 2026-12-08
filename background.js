@@ -583,6 +583,8 @@ async function exercise({ type, key }) {
     const { saved = {} } = await chrome.storage.local.get('saved');
     const item = live(saved, key);
     if (!schema || !item) return MISSING;
+    const blocked = checkText(item.sentence, 1000); // the sentence may have been edited by hand in the sheet
+    if (blocked) return { error: { kind: blocked, message: '' } };
     const required = schema.required.filter(f => schema.properties[f] === str);
     const { j } = await ai(exercisePrompt(type, item, await getLangs()), schema, required);
     if (type === 'choice') {
@@ -594,14 +596,17 @@ async function exercise({ type, key }) {
   } catch (e) { return { error: errorOf(e) }; }
 }
 
+// items: per key the copy with the newest updatedAt (a key can appear twice, e.g. a row pasted by hand); rows: rows read.
 async function readSaved(id) {
   try {
     const { values = [] } = await googleCall(`${SHEETS}/${id}/values/Saved!A2:L`);
-    return Object.fromEntries(values.filter(r => r[0]).map(r => [r[0], savedItemOf(r)]));
+    const items = {};
+    for (const it of values.filter(r => r[0]).map(savedItemOf)) if (!items[it.key] || it.updatedAt > items[it.key].updatedAt) items[it.key] = it;
+    return { items, rows: values.length };
   } catch (e) {
     if (e.status !== 400) throw e; // 400: no Saved tab yet
     await googleCall(`${SHEETS}/${id}:batchUpdate`, { requests: [{ addSheet: { properties: { title: 'Saved' } } }] });
-    return {};
+    return { items: {}, rows: 0 };
   }
 }
 // savedSyncedAt goes in the same write as saved: the change listener knows the change came from the sheet.
@@ -609,15 +614,21 @@ let savedSyncing = Promise.resolve();
 const syncSaved = () => (savedSyncing = savedSyncing.then(async () => {
   const { sheet } = await chrome.storage.local.get('sheet');
   if (!sheet) return;
-  const remote = await readSaved(sheet.id);
-  const { merged, toRemote } = await savedTx(async () => {
-    const { saved = {} } = await chrome.storage.local.get('saved');
+  const { items: remote, rows } = await readSaved(sheet.id);
+  const m = await savedTx(async () => {
+    // disconnected (or another sheet connected) while reading: these rows belong to that account, keep them off this device
+    const { sheet: now, saved = {} } = await chrome.storage.local.get(['sheet', 'saved']);
+    if (now?.id !== sheet.id) return null;
     const m = mergeSaved(saved, remote);
     if (m.toLocal) await chrome.storage.local.set({ saved: m.merged, savedSyncedAt: Date.now() });
     return m;
   });
-  if (toRemote) await googleCall(`${SHEETS}/${sheet.id}/values:batchUpdate`, { valueInputOption: 'RAW',
-    data: [{ range: 'Saved!A1', values: [SAVED_HEADER, ...Object.values(merged).map(savedRowOf)] }] });
+  if (!m) return;
+  const table = Object.values(m.merged).map(savedRowOf);
+  // blank rows over the old table's tail: a write never clears what lies below it
+  const blanks = Array.from({ length: Math.max(0, rows - table.length) }, () => SAVED_HEADER.map(() => ''));
+  if (m.toRemote) await googleCall(`${SHEETS}/${sheet.id}/values:batchUpdate`, { valueInputOption: 'RAW',
+    data: [{ range: 'Saved!A1', values: [SAVED_HEADER, ...table, ...blanks] }] });
   await chrome.storage.local.remove('savedDirty');
 }).catch(e => console.warn('saved', e)));
 
@@ -686,10 +697,15 @@ async function connectSheet() {
 // and the next connect could then no longer find it. Users remove access fully in their Google account.
 // Also wipes this account's history from the device, so none of it reaches the next account that connects.
 async function disconnectSheet() {
-  await Promise.all([writing, sheetWriting, savedSyncing, savedWriting]); // a row still being sent must not re-queue itself after the wipe
+  // Saved changes not in the sheet yet (the 2s wait, a failed push) go up first; capped so a stuck sign-in can't block the disconnect.
+  let cap;
+  await Promise.race([syncSaved(), new Promise(r => { cap = setTimeout(r, 15000); })]);
+  clearTimeout(cap);
+  await Promise.all([writing, sheetWriting]); // a row still being sent must not re-queue itself after the wipe
   await chrome.storage.session.remove(['sheetAuth', 'history']);
   await chrome.storage.session.remove('sheetPulledAt');
-  await chrome.storage.local.remove(['sheet', 'sheetQueue', 'sheetError', 'saved', 'savedDirty', 'savedSyncedAt']);
+  // In savedTx: a sync still running checks sheet inside its own savedTx, so it can't write saved back after this.
+  await savedTx(() => chrome.storage.local.remove(['sheet', 'sheetQueue', 'sheetError', 'saved', 'savedDirty', 'savedSyncedAt']));
   return { ok: true };
 }
 

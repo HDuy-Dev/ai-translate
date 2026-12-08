@@ -144,17 +144,20 @@ function askRemove() {
     cancel.focus();
   });
 }
-// Saves or removes a study item; true when it worked (saveButton flips only then).
-async function toggleSave(item) {
-  const old = live(item.key);
-  if (old?.card?.reps > 0 && !(await askRemove())) return false;
-  const r = await chrome.runtime.sendMessage(old ? { type: 'removeSaved', key: item.key } : { type: 'saveItem', item });
-  if (!r?.ok) $('saveNote').replaceChildren(el('p', { class: 'bad', role: 'alert' }, `Couldn't ${old ? 'remove' : 'save'}. Try again.`));
+// Removes every live one of the study items, or saves the first when none is live; true when it worked (saveButton flips only then).
+async function toggleSave(...items) {
+  const old = items.filter(it => live(it.key));
+  if (old.some(it => live(it.key).card?.reps > 0) && !(await askRemove())) return false;
+  const rs = await Promise.all(old.length ? old.map(it => chrome.runtime.sendMessage({ type: 'removeSaved', key: it.key }))
+    : [chrome.runtime.sendMessage({ type: 'saveItem', item: items[0] })]);
+  const ok = rs.every(r => r?.ok);
+  answer?.(false); // an ask opened meanwhile would hang if its note were overwritten
+  if (!ok) $('saveNote').replaceChildren(el('p', { class: 'bad', role: 'alert' }, `Couldn't ${old.length ? 'remove' : 'save'}. Try again.`));
   else {
     $('saveNote').replaceChildren(); // an earlier "Couldn't save" no longer holds
-    if (!old) firstSave();
+    if (!old.length) firstSave();
   }
-  return !!r?.ok;
+  return ok;
 }
 // Once ever: say where saved sentences go.
 async function firstSave() {
@@ -383,13 +386,15 @@ function drawRows() {
   $('history').replaceChildren(...list.slice(page * PAGE, (page + 1) * PAGE)
     .map(item => {
       const key = historyKey(item);
-      const study = studyItem(item, item.type === 'rewrite' ? 'chat' : 'translation', langs.writeTo, Date.now());
+      // a rewrite has two versions: either one saved shows the pill, Remove takes every saved one, Save takes chat
+      const studies = (item.type === 'rewrite' ? ['chat', 'polite'] : ['translation'])
+        .map(kind => studyItem(item, kind, langs.writeTo, Date.now())).filter(Boolean);
       const row = historyRow(item, selecting
         ? { pick: { checked: selected.has(key), onCheck: on => { on ? selected.add(key) : selected.delete(key); drawTools(); } } }
-        : { onDelete: () => remove([key]), saved: !!(study && live(study.key)), onSave: study && (() => {
+        : { onDelete: () => remove([key]), saved: studies.some(s => live(s.key)), onSave: studies.length ? () => {
           row.querySelector('[aria-haspopup]').focus(); // the menu closed; the redraw on the saved change keeps focus here
-          toggleSave(study);
-        }) });
+          toggleSave(...studies);
+        } : null });
       row.dataset.key = key;
       if (unfolded.has(key)) row.querySelector('.open').click();
       return row;

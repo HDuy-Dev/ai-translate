@@ -220,15 +220,15 @@
   // The studied sentence is always in writeTo, whichever way the entry went.
   function studyItem(entry, kind, writeTo, now) {
     const r = entry.result || {};
-    let sentence, meaning, src = r;
+    let sentence, meaning, src = r, from = r.from; // from: the meaning's language
     if (entry.type === 'rewrite') {
       const v = r[kind];
       if (!sameLang(r.to, writeTo) || !v) return null;
       sentence = v.text; meaning = v.meaning; src = { ipa: v.ipa, reading: v.reading, phrases: r.phrases }; // phrases are per result, ipa/reading per version
     } else if (sameLang(r.to, writeTo)) { sentence = r.translation; meaning = entry.source; src = {}; } // result's ipa/reading/phrases describe the source
-    else if (sameLang(r.from, writeTo)) { sentence = entry.source; meaning = r.translation; }
+    else if (sameLang(r.from, writeTo)) { sentence = entry.source; meaning = r.translation; from = r.to; }
     else return null;
-    return { key: savedKey(sentence, writeTo), sentence, meaning: meaning || '', source: entry.source, lang: writeTo, from: r.from, kind,
+    return { key: savedKey(sentence, writeTo), sentence, meaning: meaning || '', source: entry.source, lang: writeTo, from, kind,
       extra: { ipa: src.ipa || '', reading: src.reading || '', phrases: src.phrases || [] }, card: newCard(now), savedAt: now, updatedAt: now };
   }
   // Newer updatedAt wins per key (tie keeps local); deleted items are tombstones so removals sync too.
