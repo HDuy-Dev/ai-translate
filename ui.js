@@ -100,7 +100,7 @@
     return btn;
   }
 
-  // Two or more modes as tabs: arrows move and pick, only the selected tab is in the Tab order.
+  // Exactly two modes as tabs (the CSS is a fixed 2-column grid): arrows move and pick, only the selected tab is in the Tab order.
   // el.select(id) changes the selection without calling onPick.
   function modeSwitch(modes, selected, onPick) {
     const tabs = modes.map(m => el('button', { type: 'button', role: 'tab', onclick: () => pick(m.id) }, icon(m.icon), m.label));
@@ -159,18 +159,20 @@
   }
 
   // Bookmark toggle. onToggle() returns whether the change worked; only then does the button flip.
+  // Busy flag instead of `disabled`: disabling a focused button drops focus to <body>.
   function saveButton({ saved, label, onToggle }) {
+    let busy = false;
     const set = on => {
       saved = on;
-      const text = on ? 'Saved. Remove from review' : `Save “${label}” to learn`;
       btn.setAttribute('aria-pressed', on);
-      btn.setAttribute('aria-label', text);
-      btn.title = text;
+      btn.title = on ? 'Saved. Remove from review' : `Save “${label}” to learn`;
     };
-    const btn = iconButton('bookmark', '', async () => {
-      btn.disabled = true;
+    const btn = iconButton('bookmark', `Save “${label}” to learn`, async () => {
+      if (busy) return;
+      busy = true;
+      btn.setAttribute('aria-disabled', 'true');
       try { if (await onToggle()) set(!saved); }
-      finally { btn.disabled = false; }
+      finally { busy = false; btn.removeAttribute('aria-disabled'); }
     }, 'ib save');
     set(saved);
     return btn;

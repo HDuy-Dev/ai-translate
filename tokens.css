@@ -99,9 +99,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:10;min-width:180px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg);box-shadow:var(--shadow-lg)}
 .menu button{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:6px;background:none;font-weight:400;text-align:left;white-space:nowrap}
 .menu svg{width:16px;height:16px;color:var(--sub)}
-.menu button:hover,.menu button:focus-visible{background:var(--soft);box-shadow:none}
+.menu button:hover{background:var(--soft)}
 .menu .danger,.menu .danger svg{color:var(--bad)}
-.menu .danger:hover,.menu .danger:focus-visible{background:var(--bad-bg)}
+.menu .danger:hover{background:var(--bad-bg)}
 .ib.save[aria-pressed=true]{color:var(--text)}
 .ib.save[aria-pressed=true] svg{fill:currentColor}
 /* word diff */
