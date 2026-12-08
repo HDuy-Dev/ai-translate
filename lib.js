@@ -244,7 +244,14 @@
     return { merged, toLocal, toRemote };
   }
 
-  const api = { wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
+  // Review exercise types; AI ones need an API key.
+  const OFFLINE_TYPES = ['flashcard', 'type', 'reorder', 'listen'], AI_TYPES = ['gap', 'choice', 'error', 'tone', 'make'];
+  function pickType(chosen, hasKey, random) {
+    if (chosen === 'mix') { const pool = hasKey ? [...OFFLINE_TYPES, ...AI_TYPES] : OFFLINE_TYPES; return pool[Math.floor(random() * pool.length)]; }
+    return AI_TYPES.includes(chosen) && !hasKey ? 'flashcard' : chosen;
+  }
+
+  const api = { OFFLINE_TYPES, AI_TYPES, pickType, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
     LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs, sourceLines, formatTranslation };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;

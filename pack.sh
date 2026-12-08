@@ -7,7 +7,7 @@ node test.js >/dev/null 2>&1 || { echo "test.js failed: run node test.js"; exit 
 V=$(node -p "require('./manifest.json').version")
 B=dist/build
 rm -rf dist && mkdir -p $B
-cp -R background.js content.js lib.js ui.js popup.html popup.js options.html options.js tokens.css icons fonts $B/
+cp -R background.js content.js lib.js ui.js popup.html popup.js review.html review.js options.html options.js tokens.css icons fonts $B/
 node -e "const m=require('./manifest.json');delete m.key;require('fs').writeFileSync('$B/manifest.json',JSON.stringify(m,null,2))"
 (cd $B && zip -qrX ../ai-translate-$V.zip . -x '.*' icons/README.md)
 rm -rf $B

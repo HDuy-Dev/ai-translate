@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review saved sentences</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans)}
+  main{max-width:1040px;margin:0 auto;padding:32px 16px 48px}
+  h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+  h2{margin:0 0 8px;font-size:15px;font-weight:600}
+  h2:focus{outline:none}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px}
+  header p{margin:2px 0 0}
+  #stats{display:grid;grid-template-columns:repeat(3,minmax(96px,1fr));gap:8px;margin:0}
+  .tile{margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .tile dd{margin:0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+  .tile dt{color:var(--sub);font-size:12px}
+  /* narrow: the exercise comes first, the list under it */
+  .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+  .cols aside{order:2}
+  @media (min-width:820px){.cols{grid-template-columns:300px minmax(0,1fr)}.cols aside{order:0}}
+  #list{list-style:none;margin:0;padding:0}
+  .srow{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px;padding:8px 4px 8px 10px;border:1px solid var(--line);border-radius:10px}
+  .srow .st{flex:none;margin-top:2px;color:var(--sub)}
+  .srow .st svg{width:16px;height:16px}
+  .srow.due .st{color:var(--chat)}
+  .srow .acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:none}
+  .srow .ask{font-size:13px;font-weight:500}
+  .srow.asking{flex-wrap:wrap;border-color:color-mix(in srgb,var(--bad) 30%,transparent);background:var(--bad-bg)}
+  .srow.asking .acts{flex-basis:100%}
+  #note .bad{margin:0 0 8px}
+  .tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .tools label{display:flex;align-items:center;gap:8px;font-weight:500}
+  select{height:32px;padding:0 8px;border:1px solid var(--field);border-radius:6px;background:var(--bg);color:var(--text);font:13px var(--sans)}
+  select:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent);border-color:var(--ring)}
+  #warn p{margin:0 0 8px}
+  #card{min-height:220px;padding:20px;box-shadow:var(--shadow)}
+  #card:focus{outline:none}
+  #card p{margin:0 0 8px}
+  .prompt{margin:4px 0 12px;font-size:18px;font-weight:500}
+  textarea{display:block;width:100%;min-height:62px;padding:8px 12px;resize:vertical;border:1px solid var(--field);border-radius:6px;box-shadow:var(--shadow);background:transparent;color:var(--text);font:15px/1.5 var(--sans)}
+  textarea[readonly]{background:var(--soft)}
+  .play{margin-bottom:12px}
+  .slot,.words{display:flex;flex-wrap:wrap;gap:6px}
+  .slot{min-height:46px;margin-bottom:10px;padding:6px;border:1px dashed var(--field);border-radius:8px}
+  .slot button,.words button{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
+  .slot button{background:var(--bg)}
+  .reveal{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+  .reveal h3{margin:0 0 4px;color:var(--sub);font-size:12px;font-weight:500}
+  .said{font-size:18px;font-weight:500}
+  .yours{margin-bottom:12px;font-size:15px}
+  .show{margin-top:16px}
+  /* neutral outline buttons: "Again" means "see it again soon", not "wrong" */
+  .rate{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+  .rate .btn{flex-direction:column;gap:2px;height:auto;padding:8px 4px;box-shadow:none}
+  .rate .small{font-weight:400}
+  kbd{padding:0 5px;border:1px solid var(--line);border-radius:4px;color:var(--sub);font:11px/16px var(--sans)}
+  .tally{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+  .steps{margin:8px 0 0;padding-left:20px}
+  .steps li{margin-bottom:4px}
+  .loading{animation:pulse 1.2s ease-in-out infinite}
+  @media (prefers-reduced-motion:reduce){.loading{animation:none}}
+</style>
+<main>
+  <header>
+    <div>
+      <h1>Review saved sentences</h1>
+      <p class="sub" id="learning"></p>
+    </div>
+    <dl id="stats"></dl>
+  </header>
+  <div class="cols">
+    <aside aria-labelledby="listTitle">
+      <h2 id="listTitle" tabindex="-1">Saved sentences</h2>
+      <div id="note"></div>
+      <ul id="list"></ul>
+    </aside>
+    <section aria-label="Exercise">
+      <div class="tools">
+        <label>Type <select id="type"></select></label>
+        <span id="counter" class="small"></span>
+      </div>
+      <div id="warn"></div>
+      <div id="card" class="card" tabindex="-1"></div>
+    </section>
+  </div>
+</main>
+<script src="lib.js"></script>
+<script src="ui.js"></script>
+<script src="review.js"></script>

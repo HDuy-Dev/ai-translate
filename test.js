@@ -597,3 +597,11 @@ console.log('ok errors');
     [['Các bản phát hành sắp tới:', true], [' Xem trước.', false]]);
   console.log('ok format');
 }
+{
+  const L = require('./lib.js');
+  for (let i = 0; i < 50; i++) assert.ok(L.OFFLINE_TYPES.includes(L.pickType('mix', false, Math.random))); // Review Focus 4
+  assert.strictEqual(L.pickType('gap', false, Math.random), 'flashcard');
+  assert.strictEqual(L.pickType('gap', true, Math.random), 'gap');
+  assert.ok(L.AI_TYPES.includes(L.pickType('mix', true, () => 0.99)));
+  console.log('ok pick type');
+}
