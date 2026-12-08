@@ -323,6 +323,7 @@ console.log('ok lib');
       }
       if (u.includes('values:batchUpdate')) { settingsTab = JSON.parse(init.body).data[0].values; settingsWrites++; return reply({}); }
       if (u.includes(':batchUpdate') && init.body.includes('addSheet')) { settingsTab = []; tabMade.push(JSON.parse(init.body).requests); return reply({}); }
+      if (u.includes('/values/Saved!')) return reply({ values: [] }); // saved items: none yet
       if (u.includes('/values/A2:I')) { pulls.push(u); return reply({ values: other }); } // pull: rows from another device
       if (u.includes('/values/A2:C')) return reply({ values: other.map(r => r.slice(0, 3)) }); // delete looks up row numbers
       if (u.includes('?fields=sheets')) return reply({ sheets: [{ properties: { sheetId: 7 } }] });
@@ -479,6 +480,54 @@ console.log('ok lib');
   for (const [status, kind] of [[403, 'network'], [429, 'busy']]) {
     globalThis.fetch = async () => ({ ok: false, status, json: async () => null });
     assert.strictEqual((await B.translate({ text: 'blocked ' + status, mode: 'direct' })).error.kind, kind);
+  }
+  {
+    const L = require('./lib.js'), now = Date.now();
+    const base = L.studyItem({ type: 'translate', source: "Let's go.", result: { from: 'en', to: 'vi', translation: 'Đi thôi.' } }, 'translation', 'en', now);
+    await B.saveItem(base);
+    await B.rateSaved(base.key, 3);
+    await B.saveItem({ ...base, key: L.savedKey("  let's   GO. ", 'en'), meaning: 'Đi nào.' }); // Review Focus 2
+    const saved = chrome.storage.local.m.saved;
+    assert.strictEqual(Object.keys(saved).length, 1);
+    assert.strictEqual(saved[base.key].card.reps, 1); // progress kept on re-save
+    assert.strictEqual(saved[base.key].meaning, 'Đi nào.');
+    assert.deepStrictEqual(B.savedItemOf(B.savedRowOf(saved[base.key])), saved[base.key]);
+    await B.removeSaved(base.key);
+    assert.ok(chrome.storage.local.m.saved[base.key].deleted);
+    chrome.storage.local.m.sheet = { id: 'x' };
+    await B.disconnectSheet();
+    assert.ok(!('saved' in chrome.storage.local.m));
+    // unknown keys change nothing; two quick saves both land
+    assert.deepStrictEqual(await B.rateSaved('nope', 3), { error: { kind: 'missing', message: '' } });
+    assert.deepStrictEqual(await B.removeSaved('nope'), { error: { kind: 'missing', message: '' } });
+    const a = L.studyItem({ type: 'translate', source: 'A', result: { from: 'vi', to: 'en', translation: 'One.' } }, 'translation', 'en', now);
+    const b = L.studyItem({ type: 'translate', source: 'B', result: { from: 'vi', to: 'en', translation: 'Two.' } }, 'translation', 'en', now);
+    await Promise.all([B.saveItem(a), B.saveItem(b)]);
+    assert.strictEqual(Object.keys(chrome.storage.local.m.saved).length, 2);
+    // bad Extra/Card cells fall back instead of throwing
+    const odd = B.savedItemOf(['k', 's', 'm', 'src', 'en', 'vi', 'translation', '{bad', '', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', '']);
+    assert.deepStrictEqual(odd.extra, { ipa: '', reading: '', phrases: [] });
+    assert.strictEqual(odd.card.reps, 0);
+    assert.strictEqual(odd.updatedAt, Date.parse('2026-01-02T00:00:00.000Z'));
+    assert.ok(!('deleted' in odd));
+    // syncSaved: tab missing (400) → created, local pushed as the whole table
+    const calls = [], before = globalThis.fetch;
+    chrome.storage.local.m.sheet = { id: 'S' };
+    chrome.storage.session.m.sheetAuth = { token: 't', exp: Date.now() + 3600e3 };
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push({ url: String(url), body: init.body && JSON.parse(init.body) });
+      if (String(url).includes('Saved!A2:L')) return { ok: false, status: 400, json: async () => null };
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+    await B.syncSaved();
+    const add = calls.find(c => c.url.endsWith(':batchUpdate'));
+    assert.deepStrictEqual(add.body.requests, [{ addSheet: { properties: { title: 'Saved' } } }]);
+    const put = calls.find(c => c.url.endsWith('values:batchUpdate'));
+    assert.deepStrictEqual(put.body.data[0].values[0], B.SAVED_HEADER);
+    assert.strictEqual(put.body.data[0].values.length, 3);
+    globalThis.fetch = before;
+    delete chrome.storage.local.m.sheet;
+    console.log('ok saved store');
   }
   console.log('ok background');
 })().catch(e => { console.error(e); process.exit(1); });

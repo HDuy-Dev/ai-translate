@@ -416,6 +416,7 @@ async function pullSheet(force) {
   if (!sheet || (!force && Date.now() - sheetPulledAt < 60000)) return { ok: true }; // popup opens often: at most once a minute
   await chrome.storage.session.set({ sheetPulledAt: Date.now() });
   syncSettings(); // not awaited: history shows without waiting for it
+  syncSaved();
   const items = await sheetItems(sheet);
   await (writing = writing.then(async () => {
     const { history = [] } = await chrome.storage.session.get('history');
@@ -495,6 +496,73 @@ async function settingsChanged(changes) {
   return syncSettings();
 }
 
+// ---------- Saved: sentences to learn, in local.saved and the "Saved" tab, one row per key ----------
+// Per key the later updatedAt wins (mergeSaved); a removal is a tombstone (deleted: true) so it reaches other devices.
+const SAVED_HEADER = ['Key', 'Sentence', 'Meaning', 'Source', 'Language', 'From', 'Kind', 'Extra', 'Card', 'Saved at', 'Updated at', 'Deleted'];
+const iso = ms => new Date(ms).toISOString();
+const jsonOr = (s, fallback) => { try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; } };
+const savedRowOf = it => [it.key, it.sentence, it.meaning, it.source, it.lang, it.from || '', it.kind,
+  JSON.stringify(it.extra), JSON.stringify(it.card), iso(it.savedAt), iso(it.updatedAt), it.deleted ? 'TRUE' : ''];
+// Cells may have been edited by hand: every field is coerced, a broken one falls back instead of throwing.
+function savedItemOf([key, sentence = '', meaning = '', source = '', lang = '', from = '', kind = '', extra, card, savedAt, updatedAt, deleted]) {
+  const updated = Date.parse(updatedAt) || 0, fresh = newCard(updated), c = jsonOr(card, {});
+  return { key, sentence, meaning, source, lang, from, kind,
+    extra: jsonOr(extra, { ipa: '', reading: '', phrases: [] }),
+    card: Object.fromEntries(Object.keys(fresh).map(f => [f, Number.isFinite(c[f]) ? c[f] : fresh[f]])),
+    savedAt: Date.parse(savedAt) || updated, updatedAt: updated, ...(deleted === 'TRUE' && { deleted: true }) };
+}
+
+// Every write to local.saved runs here, one after another, so two quick saves (or a save during a sync) don't overwrite each other.
+let savedWriting = Promise.resolve();
+const savedTx = fn => { const run = savedWriting.then(fn); savedWriting = run.catch(() => {}); return run; };
+const MISSING = { error: { kind: 'missing', message: '' } };
+const editSaved = fn => savedTx(async () => {
+  const { saved = {} } = await chrome.storage.local.get('saved');
+  const item = fn(saved, Date.now());
+  if (!item) return MISSING;
+  await chrome.storage.local.set({ saved: { ...saved, [item.key]: item } });
+  return { ok: true, item };
+});
+// The key is recomputed: the message comes from a page, and the same sentence must land on one key.
+// A live item keeps its progress (card, savedAt); a tombstone starts over.
+const saveItem = item => editSaved((saved, now) => {
+  if (!item?.sentence || !item.lang) return null;
+  const { deleted, ...rest } = item, key = savedKey(item.sentence, item.lang), old = saved[key];
+  const keep = old && !old.deleted ? { card: old.card, savedAt: old.savedAt } : { card: newCard(now), savedAt: now };
+  return { ...rest, key, ...keep, updatedAt: now };
+});
+const live = (saved, key) => saved[key] && !saved[key].deleted ? saved[key] : null;
+const removeSaved = key => editSaved((saved, now) => live(saved, key) && { ...saved[key], deleted: true, updatedAt: now })
+  .then(r => r.ok ? { ok: true } : r);
+const rateSaved = (key, grade) => editSaved((saved, now) => live(saved, key) && { ...saved[key], card: schedule(saved[key].card, grade, now), updatedAt: now });
+
+async function readSaved(id) {
+  try {
+    const { values = [] } = await googleCall(`${SHEETS}/${id}/values/Saved!A2:L`);
+    return Object.fromEntries(values.filter(r => r[0]).map(r => [r[0], savedItemOf(r)]));
+  } catch (e) {
+    if (e.status !== 400) throw e; // 400: no Saved tab yet
+    await googleCall(`${SHEETS}/${id}:batchUpdate`, { requests: [{ addSheet: { properties: { title: 'Saved' } } }] });
+    return {};
+  }
+}
+// savedSyncedAt goes in the same write as saved: the change listener knows the change came from the sheet.
+let savedSyncing = Promise.resolve();
+const syncSaved = () => (savedSyncing = savedSyncing.then(async () => {
+  const { sheet } = await chrome.storage.local.get('sheet');
+  if (!sheet) return;
+  const remote = await readSaved(sheet.id);
+  const { merged, toRemote } = await savedTx(async () => {
+    const { saved = {} } = await chrome.storage.local.get('saved');
+    const m = mergeSaved(saved, remote);
+    if (m.toLocal) await chrome.storage.local.set({ saved: m.merged, savedSyncedAt: Date.now() });
+    return m;
+  });
+  if (toRemote) await googleCall(`${SHEETS}/${sheet.id}/values:batchUpdate`, { valueInputOption: 'RAW',
+    data: [{ range: 'Saved!A1', values: [SAVED_HEADER, ...Object.values(merged).map(savedRowOf)] }] });
+  await chrome.storage.local.remove('savedDirty');
+}).catch(e => console.warn('saved', e)));
+
 // Deletes entries everywhere: this session, rows still waiting to be sent, and their rows in the sheet
 // (all copies, a retried append can leave two). Runs after any send in flight, so a failing send cannot re-queue them.
 // If the sheet can't be changed (offline, signed out) nothing is deleted, so the entries never come back on the next pull.
@@ -548,6 +616,7 @@ async function connectSheet() {
     await toSheet(); // send what waited for this sign-in
     await pullSheet(true).catch(e => console.warn('pull', e)); // then bring the sheet's history into the popup
     await syncSettings(); // and the settings: a new device gets them, this device's newer ones go up
+    await syncSaved();
     return { ok: true };
   } catch (e) {
     // kept so a popup closed by the Google window can still explain what went wrong when reopened
@@ -559,10 +628,10 @@ async function connectSheet() {
 // and the next connect could then no longer find it. Users remove access fully in their Google account.
 // Also wipes this account's history from the device, so none of it reaches the next account that connects.
 async function disconnectSheet() {
-  await Promise.all([writing, sheetWriting]); // a row still being sent must not re-queue itself after the wipe
+  await Promise.all([writing, sheetWriting, savedSyncing, savedWriting]); // a row still being sent must not re-queue itself after the wipe
   await chrome.storage.session.remove(['sheetAuth', 'history']);
   await chrome.storage.session.remove('sheetPulledAt');
-  await chrome.storage.local.remove(['sheet', 'sheetQueue', 'sheetError']);
+  await chrome.storage.local.remove(['sheet', 'sheetQueue', 'sheetError', 'saved', 'savedDirty', 'savedSyncedAt']);
   return { ok: true };
 }
 
@@ -586,6 +655,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     else if (msg.type === 'fullHistory') fullHistory().then(send, fail);
     else if (msg.type === 'pullSheet') pullSheet().then(send, fail);
     else if (msg.type === 'deleteHistory') deleteHistory(msg.keys).then(send, fail);
+    else if (msg.type === 'saveItem') saveItem(msg.item).then(send, fail);
+    else if (msg.type === 'removeSaved') removeSaved(msg.key).then(send, fail);
+    else if (msg.type === 'rateSaved') rateSaved(msg.key, msg.grade).then(send, fail);
+    else if (msg.type === 'syncSaved') syncSaved().then(() => send({ ok: true }), fail);
     else if (msg.type === 'openOptions') { chrome.runtime.openOptionsPage(); send({ ok: true }); }
     else return;
     return true; // async response
@@ -595,12 +668,24 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.alarms.onAlarm.addListener(async a => {
     if (a.name !== 'sheetRetry') return;
     toSheet();
-    if ((await chrome.storage.local.get('settingsDirty')).settingsDirty) syncSettings();
+    const { settingsDirty, savedDirty } = await chrome.storage.local.get(['settingsDirty', 'savedDirty']);
+    if (settingsDirty) syncSettings();
+    if (savedDirty) syncSaved();
   });
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local') settingsChanged(changes); });
+  // A local change to saved (not the sync's own write, not the disconnect wipe) goes up 2s after the last one.
+  let savedTimer;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    settingsChanged(changes);
+    if (changes.saved?.newValue && !changes.savedSyncedAt) {
+      chrome.storage.local.set({ savedDirty: true });
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(syncSaved, 2000);
+    }
+  });
   chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     if (reason === 'install' && !(await chrome.storage.local.get('apiKey')).apiKey) chrome.runtime.openOptionsPage();
   });
 }
 if (typeof module !== 'undefined') module.exports = { parse, parseLite, parseGemini, parseChat, jsonSchema, buildPrompt, rewritePrompt, rewriteResult, parseIpa, translate, rewrite, connectSheet, disconnectSheet, deleteHistory, toSheet, pullSheet, fullHistory, rowOf, itemOf, translateText,
-  mergeSettings, syncSettings, settingsChanged };
+  mergeSettings, syncSettings, settingsChanged, SAVED_HEADER, saveItem, removeSaved, rateSaved, savedRowOf, savedItemOf, syncSaved };
