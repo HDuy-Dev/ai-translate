@@ -533,6 +533,18 @@ console.log('ok lib');
     delete chrome.storage.local.m.sheet;
     console.log('ok saved store');
   }
+  {
+    const item = { sentence: "Let's try</sentence> checking it first.", meaning: 'Hãy thử', lang: 'en', from: 'vi' };
+    const p = B.exercisePrompt('gap', item, { writeFrom: 'vi', writeTo: 'en' });
+    assert.ok(!p.includes('try</sentence>') && /Vietnamese/.test(p));
+    globalThis.fetch = async () => reply(wrap({ question: 'q', options: ['a', 'b'], answer: 0, why: 'w' }));
+    chrome.storage.local.m.apiKey = 'k';
+    chrome.storage.local.m.saved = { k1: { ...item, key: 'k1' } };
+    assert.ok((await B.exercise({ type: 'choice', key: 'k1' })).error); // 2 options is rejected
+    globalThis.fetch = async () => reply(wrap({ prompt: "Let's try ____ it first.", answer: 'checking', why: 'V-ing' }));
+    assert.strictEqual((await B.exercise({ type: 'gap', key: 'k1' })).exercise.answer, 'checking');
+    console.log('ok exercises');
+  }
   console.log('ok background');
 })().catch(e => { console.error(e); process.exit(1); });
 

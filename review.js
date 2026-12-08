@@ -3,8 +3,21 @@ const $ = id => document.getElementById(id);
 const NAMES = { mix: 'Mix', flashcard: 'Flashcard', type: 'Translate & type', reorder: 'Reorder words', listen: 'Listen & write',
   gap: 'Fill the gap', choice: 'Multiple choice', error: 'Find the error', tone: 'Change tone', make: 'Make a new sentence' };
 const GRADES = ['Again', 'Hard', 'Good', 'Easy'];
-// Hook for Task 9: AI_RENDER[type](item, exercise) draws an AI card. Until a type has one, its cards fall back to a flashcard.
-const AI_RENDER = {};
+// AI_RENDER[type](item, exercise) draws an AI card from background.js's { exercise }.
+const AI_RENDER = {
+  gap: (item, x) => aiCard(item, 'gap', [ask(`Fill the gap in ${langName(langs.writeTo)}`), prompt(x.prompt), item.meaning && el('p', { class: 'sub', lang: item.from }, item.meaning)],
+    { field: true, solution: x.answer, why: x.why, diff: true }),
+  choice: (item, x) => aiCard(item, 'choice', [prompt(item.sentence), el('p', { class: 'sub', lang: langs.writeFrom }, x.question)],
+    { options: x.options, correct: x.answer, solution: x.options[x.answer], why: x.why }),
+  error: (item, x) => aiCard(item, 'error', [ask('Find the error and write the sentence correctly'), prompt(x.broken)],
+    { field: true, solution: x.answer, why: x.why, diff: true }),
+  tone: (item, x) => aiCard(item, 'tone', [prompt(item.sentence), el('p', { class: 'sub', lang: langs.writeFrom }, x.prompt)],
+    { field: true, solution: x.answer, label: 'Suggested' }),
+  make: (item, x) => aiCard(item, 'make', [prompt(item.sentence), el('p', { class: 'sub', lang: langs.writeFrom }, x.prompt)],
+    { field: true, solution: x.example, label: 'Example' }),
+};
+// Error kinds whose errorText isn't about translating; any other failure gets a generic reason.
+const AI_REASONS = ['nokey', 'badkey', 'quota', 'overloaded'];
 
 let saved = {}; // storage.local.saved, tombstones included
 let langs = { writeTo: 'en' };
@@ -13,12 +26,17 @@ let mode = 'start'; // 'empty' | 'nodue' | 'card' | 'done'
 let queue = [], pos = 0, tally = [0, 0, 0, 0], movedToKnown = 0;
 let current = null; // { item, revealed, busy, reveal }
 let showing = 0; // bumps per card, so a late AI reply for a card already gone is dropped
+let ahead = null; // { key, chosen, type, reply }: the next card's AI exercise, asked for while this card is shown
 
 const mine = () => Object.values(saved).filter(x => !x.deleted && x.card && sameLang(x.lang, langs.writeTo));
 const liveItem = key => { const x = saved[key]; return x && !x.deleted && x.card && sameLang(x.lang, langs.writeTo) ? x : null; };
 const dayStart = t => new Date(t).setHours(0, 0, 0, 0);
 const daysUntil = due => Math.round((dayStart(due) - dayStart(Date.now())) / 864e5);
 const button = (label, onclick, cls = 'btn') => el('button', { type: 'button', class: cls, onclick }, label);
+const ask = text => el('p', { class: 'sub' }, text);
+const prompt = text => el('div', { class: 'prompt', lang: langs.writeTo }, text);
+const askExercise = (type, key) => chrome.runtime.sendMessage({ type: 'exercise', exerciseType: type, key }).catch(() => undefined);
+const pickNow = () => { const t = pickType(effectiveType(), hasKey, Math.random); return t === 'listen' && !voice ? 'flashcard' : t; };
 
 function voiceReady(lang) {
   return new Promise(resolve => {
@@ -157,20 +175,30 @@ function show() {
   if (pos >= queue.length) return finish();
   const item = liveItem(queue[pos]);
   $('counter').textContent = `${pos + 1} / ${queue.length}`;
-  let type = pickType(effectiveType(), hasKey, Math.random);
-  if (type === 'listen' && !voice) type = 'flashcard';
+  // A prefetch made for another card or another chosen type is stale: drop it.
+  const fetched = ahead?.key === item.key && ahead.chosen === effectiveType() ? ahead : null;
+  const type = fetched ? fetched.type : pickNow();
+  prefetch();
   if (!AI_TYPES.includes(type)) return render(item, type);
   current = null;
-  const name = NAMES[type].toLowerCase();
-  $('card').replaceChildren(el('p', { class: 'sub loading', role: 'status' }, `Making a ${name} exercise…`));
-  // Task 9 answers { exercise } or { error }; until then nothing answers, which counts as a failure.
-  chrome.runtime.sendMessage({ type: 'exercise', exerciseType: type, key: item.key }).catch(() => undefined).then(reply => {
+  $('card').replaceChildren(el('p', { class: 'sub loading', role: 'status' }, `Making a ${NAMES[type].toLowerCase()} exercise…`));
+  (fetched ? fetched.reply : askExercise(type, item.key)).then(reply => {
     if (id !== showing) return;
-    if (reply?.exercise && AI_RENDER[type]) return AI_RENDER[type](item, reply.exercise);
-    const reason = reply?.error ? errorText(reply.error).replace(/\.$/, '') : 'not available yet';
-    $('warn').replaceChildren(el('p', { class: 'warn', role: 'status' }, `Couldn't make a ${name} exercise (${reason}). Showing a flashcard instead.`));
+    if (reply?.exercise) return AI_RENDER[type](item, reply.exercise);
+    const reason = AI_REASONS.includes(reply?.error?.kind) ? errorText(reply.error) : 'The AI didn’t answer.';
+    $('warn').replaceChildren(el('p', { class: 'warn', role: 'status' }, `Couldn't make a “${NAMES[type]}” exercise. ${reason} Showing a flashcard instead.`));
     render(item, 'flashcard');
   });
+}
+
+// Asks for the next card's exercise now (in memory only), so it is ready when that card comes; offline types need nothing.
+function prefetch() {
+  let n = pos + 1;
+  while (n < queue.length && !liveItem(queue[n])) n++;
+  ahead = null;
+  if (n >= queue.length) return;
+  const key = queue[n], type = pickNow();
+  if (AI_TYPES.includes(type)) ahead = { key, chosen: effectiveType(), type, reply: askExercise(type, key) };
 }
 
 function shuffled(n) {
@@ -222,21 +250,75 @@ function render(item, type) {
     current.revealed = true;
     if (field) field.readOnly = true;
     tiles.forEach(t => { t.disabled = true; });
-    const typed = answer(), now = Date.now();
+    const typed = answer();
     const ipa = [item.extra?.ipa, item.extra?.reading].filter(Boolean).join(' · ');
-    const grades = GRADES.map((g, i) => {
-      const next = intervalLabel(item.card, i + 1, now);
-      return el('button', { type: 'button', class: 'btn', 'aria-label': `${g}, next review in ${next}`, 'aria-keyshortcuts': String(i + 1),
-        onclick: () => rate(i + 1) }, el('span', {}, g), el('span', { class: 'small' }, next), el('kbd', { 'aria-hidden': 'true' }, String(i + 1)));
-    });
+    const [rating, good] = ratings(item);
     showBtn.replaceWith(el('div', { class: 'reveal' },
       typed && el('h3', {}, 'Your answer'), typed && el('div', { class: 'yours', lang: to }, diffView(wordDiff(typed, item.sentence))),
       el('h3', {}, 'Answer'),
       el('div', { class: 'row' }, el('div', { class: 'grow said', lang: to }, item.sentence), speakButton(() => item.sentence, 'Read aloud', to)),
       ipa && el('div', { class: 'ipa' }, ipa),
       type === 'listen' && el('div', { class: 'sub', lang: item.from }, item.meaning),
-      el('div', { class: 'rate', role: 'group', 'aria-label': 'How well did you know it? Keys 1 to 4' }, ...grades)));
-    grades[2].focus(); // Good: 1–4 work right away
+      rating));
+    good.focus(); // Good: 1–4 work right away
+  }
+}
+
+// The four rating buttons, and Good to focus.
+function ratings(item) {
+  const now = Date.now();
+  const grades = GRADES.map((g, i) => {
+    const next = intervalLabel(item.card, i + 1, now);
+    return el('button', { type: 'button', class: 'btn', 'aria-label': `${g}, next review in ${next}`, 'aria-keyshortcuts': String(i + 1),
+      onclick: () => rate(i + 1) }, el('span', {}, g), el('span', { class: 'small' }, next), el('kbd', { 'aria-hidden': 'true' }, String(i + 1)));
+  });
+  return [el('div', { class: 'rate', role: 'group', 'aria-label': 'How well did you know it? Keys 1 to 4' }, ...grades), grades[2]];
+}
+
+// One AI card, the same flow as render(): a text field or options A–C, "Show answer"; reveal adds the solution, why and the ratings.
+// Picking an option reveals.
+function aiCard(item, type, top, { field: hasField, options, correct, solution, label = 'Answer', why, diff }) {
+  const to = langs.writeTo, toName = langName(to), card = $('card');
+  const body = [el('p', { class: 'small' }, NAMES[type]), ...top];
+  let field = null, picked = -1, opts = [];
+  if (hasField) {
+    field = el('textarea', { rows: 2, lang: to, 'aria-label': `Your answer in ${toName}`, spellcheck: 'false',
+      onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); reveal(); } } });
+    body.push(field, el('p', { class: 'small' }, 'Enter to show the answer'));
+  }
+  if (options) {
+    opts = options.map((o, i) => el('button', { type: 'button', class: 'btn opt', lang: to, 'aria-keyshortcuts': 'ABC'[i],
+      onclick: () => pick(i) }, el('kbd', { 'aria-hidden': 'true' }, 'ABC'[i]), el('span', { class: 'grow' }, o)));
+    body.push(el('div', { class: 'opts', role: 'group', 'aria-label': 'Options, keys A to C' }, ...opts));
+  }
+  const showBtn = button('Show answer', reveal, 'btn m show');
+  body.push(showBtn);
+  card.replaceChildren(...body);
+  current = { item, revealed: false, busy: false, reveal, pick: options && pick };
+  (field || card).focus();
+
+  function pick(i) {
+    if (!opts[i] || current?.item !== item || current.revealed) return;
+    picked = i;
+    reveal();
+  }
+  function reveal() {
+    if (current?.item !== item || current.revealed) return;
+    current.revealed = true;
+    if (field) field.readOnly = true;
+    opts.forEach((b, i) => { // words, never a colour alone
+      b.disabled = true;
+      if (i === correct || i === picked) b.append(el('span', { class: 'small' }, i === correct ? (i === picked ? 'Right' : 'Correct answer') : 'Your pick'));
+    });
+    const typed = field ? field.value.trim() : '';
+    const [rating, good] = ratings(item);
+    showBtn.replaceWith(el('div', { class: 'reveal' },
+      typed && el('h3', {}, 'Your answer'), typed && el('div', { class: 'yours', lang: to }, diff ? diffView(wordDiff(typed, solution)) : typed),
+      el('h3', {}, label),
+      el('div', { class: 'row' }, el('div', { class: 'grow said', lang: to }, solution), speakButton(() => solution, 'Read aloud', to)),
+      why && el('p', { class: 'sub', lang: langs.writeFrom }, why),
+      rating));
+    good.focus();
   }
 }
 
@@ -257,12 +339,13 @@ async function rate(grade) {
   show();
 }
 
-// Space reveals only from the page or the card (a focused button keeps its own Space); 1–4 rate unless typing.
+// Space reveals only from the page or the card (a focused button keeps its own Space); 1–4 rate and A–D pick unless typing.
 document.addEventListener('keydown', e => {
   if (mode !== 'card' || !current || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target, typing = t.matches('textarea:not([readonly]), input, select');
   if (e.key === ' ' && !current.revealed && (t === document.body || t === $('card'))) { e.preventDefault(); current.reveal(); }
   else if (/^[1-4]$/.test(e.key) && current.revealed && !typing) { e.preventDefault(); rate(+e.key); }
+  else if (/^[a-d]$/i.test(e.key) && current.pick && !current.revealed && !typing) { e.preventDefault(); current.pick('abcd'.indexOf(e.key.toLowerCase())); }
 });
 
 async function loadKeys() {
