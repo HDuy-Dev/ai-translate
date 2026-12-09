@@ -24,6 +24,7 @@ const AI_RENDER = {
 const AI_REASONS = ['nokey', 'badkey', 'quota', 'overloaded'];
 
 let saved = {}; // storage.local.saved, tombstones included
+let streak = null;
 let langs = { writeTo: 'en' };
 let hasKey = false, voice = true, chosen = 'type';
 let mode = 'start'; // 'start' | 'prep' | 'card' | 'done'
@@ -103,11 +104,28 @@ function drawTypes() {
   $('ai').replaceChildren(...AI_TYPES.map(tile));
 }
 
+// streak = {n, day}: n days in a row with a rating, day = dayStart of the last one.
+const streakNow = st => (st && daysUntil(st.day) >= -1 ? st.n : 0); // alive through yesterday
+function drawStreak() {
+  const n = streakNow(streak), live = n && daysUntil(streak.day) === 0;
+  $('streak').className = 'streak' + (live ? '' : ' off');
+  $('streak').setAttribute('aria-label', `${plural(n, 'day')} streak` + (n && !live ? ', review today to keep it' : ''));
+  $('streak').title = $('streak').getAttribute('aria-label');
+  $('streak').replaceChildren(icon('flame'), String(n));
+}
+function bumpStreak() {
+  const today = dayStart(Date.now());
+  if (streak?.day === today) return;
+  streak = { n: streakNow(streak) + 1, day: today };
+  chrome.storage.local.set({ streak });
+}
+
 function drawStart() {
   const now = Date.now(), list = mine(), due = list.filter(x => isDue(x.card, now));
   $('toBub').textContent = langs.writeTo.slice(0, 2).toUpperCase();
   $('toBub').previousElementSibling.textContent = (langs.writeFrom || 'vi').slice(0, 2).toUpperCase();
   $('openSaved').replaceChildren(icon('bookmark'), `Saved sentences · ${list.length}`);
+  drawStreak();
   $('emptyHelp').hidden = list.length > 0;
   $('go').hidden = !list.length;
   drawStats();
@@ -258,6 +276,8 @@ function checkRow(reveal, answer, hintText) {
 function sheet({ right, title, typed, diffFrom, solution, label, extra, item }) {
   const to = langs.writeTo;
   const [rating, good] = ratings(item);
+  Game.cue(right === false ? 'miss' : 'right');
+  if (right) Game.burst($('card'));
   return [el('section', { class: right === false ? 'sheet miss' : 'sheet', role: 'status', 'aria-label': 'Result' },
     el('h2', {}, title),
     typed && right === false && el('h3', {}, 'Your answer'),
@@ -328,7 +348,7 @@ function ratings(item) {
   const grades = GRADES.map((g, i) => {
     const next = intervalLabel(item.card, i + 1, now);
     return el('button', { type: 'button', 'aria-label': `${g}, next review in ${next}`, 'aria-keyshortcuts': String(i + 1),
-      onclick: () => rate(i + 1) }, el('span', { class: 'g' }, g), el('span', {}, next), el('kbd', { 'aria-hidden': 'true' }, String(i + 1)));
+      onclick: () => rate(i + 1) }, el('span', { class: 'g' }, g), el('span', {}, next));
   });
   return [el('div', { class: 'rate', role: 'group', 'aria-label': 'How well did you know it? Keys 1 to 4' }, ...grades), grades[2]];
 }
@@ -390,6 +410,8 @@ async function rate(grade) {
     return;
   }
   tally[grade - 1]++;
+  bumpStreak();
+  Game.cue('tap');
   if (!isKnown(item.card) && isKnown(r.item?.card || schedule(item.card, grade, Date.now()))) movedToKnown++;
   if (grade === 1) queue.push(item.key); // Again: once more this session (its AI exercise is reused)
   pos++;
@@ -411,6 +433,7 @@ function finish() {
   const rated = tally.reduce((a, b) => a + b, 0);
   if (!rated) return toStart(); // every card was removed before it was rated
   mode = 'done'; current = null; showing++; run++;
+  Game.cue('done');
   $('doneSub').textContent = `You practised ${plural(rated, 'sentence')}` + (movedToKnown ? ` · ${movedToKnown} moved to Known` : '');
   $('tally').replaceChildren(...GRADES.map((g, i) => el('div', { class: 'tile' + [' r', ' o', ' g', ''][i] }, el('dt', {}, g), el('dd', { class: 'num' }, String(tally[i])))));
   const now = Date.now(), list = mine(), due = list.filter(x => isDue(x.card, now)).length;
@@ -421,6 +444,7 @@ function finish() {
   $('doneMore').hidden = !!due || !later.length;
   $('doneTitle').textContent = due ? 'Session complete' : 'Review done for today'; // an Again card can be due again within minutes
   go('done', $('doneTitle'));
+  Game.burst($('done').querySelector('.mascot'), 60);
 }
 $('doneGo').onclick = () => toStart();
 $('doneMore').onclick = () => begin(true);
@@ -508,6 +532,7 @@ chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local') return;
   if (c.apiKey || c.groqKey) loadKeys();
   if (c.saved) saved = c.saved.newValue || {};
+  if (c.streak) { streak = c.streak.newValue || null; drawStreak(); }
   if (LANG_KEYS.some(k => c[k])) return void loadLangs().then(() => { if (mode !== 'start') toStart(); }); // another language: another list
   if (!c.saved) return;
   drawStart(); drawFilters(); drawList();
@@ -517,8 +542,9 @@ chrome.storage.onChanged.addListener((c, area) => {
 (async () => {
   loadFonts();
   chrome.runtime.sendMessage({ type: 'syncSaved' }).catch(() => {}); // changes arrive through storage.onChanged
-  const s = await chrome.storage.local.get(['saved', 'reviewType', 'apiKey', 'groqKey']);
+  const s = await chrome.storage.local.get(['saved', 'reviewType', 'apiKey', 'groqKey', 'streak']);
   saved = s.saved || {};
+  streak = s.streak || null;
   chosen = NAMES[s.reviewType] ? s.reviewType : 'type'; // an old 'mix' choice falls back too
   hasKey = !!(s.apiKey || s.groqKey);
   await loadLangs();

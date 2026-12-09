@@ -250,9 +250,17 @@
   }
 
   // Review exercise types; AI ones need an API key.
+  // History older than `days` that no live saved item (a bookmark) was made from.
+  const HISTORY_DAYS = 3, MAX_HISTORY_DAYS = 7;
+  const historyDays = v => Math.min(MAX_HISTORY_DAYS, Math.max(1, Math.round(Number(v)) || HISTORY_DAYS));
+  function expiredHistory(items, saved, days, now) {
+    const kept = new Set(Object.values(saved).filter(x => !x.deleted).map(x => x.source));
+    return items.filter(x => x.time < now - historyDays(days) * 864e5 && !kept.has(x.source));
+  }
+
   const OFFLINE_TYPES = ['flashcard', 'type', 'reorder', 'listen'], AI_TYPES = ['gap', 'choice', 'error', 'tone', 'make'];
 
-  const api = { OFFLINE_TYPES, AI_TYPES, fixedSlot, shownSlots, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
+  const api = { HISTORY_DAYS, MAX_HISTORY_DAYS, historyDays, expiredHistory, OFFLINE_TYPES, AI_TYPES, fixedSlot, shownSlots, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
     LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs, sourceLines, formatTranslation };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;

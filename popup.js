@@ -17,6 +17,7 @@ let state; // states[tab]
 let history = [];
 let saved = {}; // storage.local.saved, tombstones included
 let rate = 1;
+let hasAI = false; // an AI key is set
 let drawnDone = 0;
 let detailsFor = 0; // requestId whose Details is open; closed again for every new result
 let staleTimer;
@@ -236,7 +237,9 @@ function translateCard() {
     el('div', { class: 'row' },
       el('div', { class: 'grow en', lang: r.to }, r.translation),
       speakButton(text, 'Read aloud: ' + title, r.to), copyButton(text, 'Copy: ' + title),
-      cardSave({ type: 'translate', source: state.input, result: r }, 'translation')));
+      cardSave({ type: 'translate', source: state.input, result: r }, 'translation')),
+    hasAI && r.via !== 'AI' && !r.fallback && el('div', { class: 'bar', style: 'margin:6px 0 0' }, el('button', { type: 'button', class: 'btn s',
+      onclick: () => chrome.runtime.sendMessage({ type: 'translateText', input: state.input, ai: true }) }, icon('sparkle'), 'Better with AI')));
 }
 
 function failure(error) {
@@ -452,7 +455,10 @@ document.addEventListener('keydown', e => {
 
 async function drawKeyNotice() {
   const { apiKey, groqKey } = await chrome.storage.local.get(['apiKey', 'groqKey']);
-  $('nokey').hidden = !!(apiKey || groqKey) || tab !== 'rewrite'; // Translate falls back to Google without a key
+  const had = hasAI;
+  hasAI = !!(apiKey || groqKey);
+  if (had !== hasAI && state?.status === 'done' && tab === 'translate') draw(); // show or hide "Better with AI"
+  $('nokey').hidden = hasAI || tab !== 'rewrite'; // Translate falls back to Google without a key
   $('nokey').replaceChildren(errorText({ kind: 'nokey' }) + ' ', settingsButton());
 }
 

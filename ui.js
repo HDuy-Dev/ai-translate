@@ -19,6 +19,8 @@
     dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2ZM19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z',
     language: 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6',
     pencil: 'M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5zM15 5l4 4',
+    info: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 16v-4M12 8h.01',
+    alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
     external: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
     // review exercise kinds
     keyboard: 'M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
@@ -28,6 +30,8 @@
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4M9 9l4 4M13 9l-4 4',
     tone: 'M4 7h10M4 12h16M4 17h7M17 4l3 3-3 3',
     back: 'm15 6-6 6 6 6',
+    sparkle: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 15v4M17 17h4',
+    flame: 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
     cards: 'M4 8h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM6 8V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2',
   };
   function icon(name) {
@@ -218,7 +222,7 @@
   // One history entry (popup and its full-page tab), kept short: the result (in `to`) and the source (in `from`), one line each.
   // Clicking unfolds it in place; a rewrite then shows the full source and both versions, A1 and A2/B1;
   // a correction keeps its inline changes as the heading and adds IPA and its details.
-  // pick: { checked, onCheck } shows a checkbox (select mode); onSave adds the bookmark toggle (saved: its state); onDelete fills the ⋯ menu.
+  // pick: { checked, onCheck } shows a checkbox (select mode); onSave adds the bookmark toggle (saved: its state); onDelete adds the delete button.
   function historyRow(item, { pick, onDelete, saved, onSave } = {}) {
     const rewrite = item.type === 'rewrite';
     const { from = '', to = '' } = item.result;
@@ -240,7 +244,7 @@
     // Delete asks in the entry itself: its buttons turn into "Delete this entry?  [Delete] [Cancel]" until answered.
     const askDelete = () => {
       const kept = [...top.childNodes];
-      const back = () => { row.classList.remove('asking'); top.onkeydown = null; top.replaceChildren(...kept); more.querySelector('button').focus(); };
+      const back = () => { row.classList.remove('asking'); top.onkeydown = null; top.replaceChildren(...kept); del.focus(); };
       const cancel = el('button', { type: 'button', class: 'btn s', onclick: back }, 'Cancel');
       const yes = el('button', { type: 'button', class: 'btn s danger', onclick: async () => {
         yes.disabled = cancel.disabled = true;
@@ -252,9 +256,8 @@
       top.replaceChildren(el('span', { class: 'ask', role: 'alert' }, 'Delete this entry?'), yes, cancel);
       cancel.focus();
     };
-    const more = onDelete && menuButton(`More actions: ${result.length > 60 ? result.slice(0, 59) + '…' : result}`, // names the entry, kept short
-      [{ label: 'Delete', icon: 'trash', danger: true, onSelect: askDelete }]);
-    if (more) top.append(more);
+    const del = onDelete && iconButton('trash', `Delete: ${result.length > 60 ? result.slice(0, 59) + '…' : result}`, askDelete, 'ib del'); // names the entry, kept short
+    if (del) top.append(del);
     const row = el('div', { class: rewrite ? 'item rw' + (fixed ? ' fix' : '') : 'item' },
       el('div', { class: 'top' }, box, open, top),
       rewrite && el('div', { class: 'detail' }, ...versions.map(([kind, level, v]) => el('div', { class: 'ver' },

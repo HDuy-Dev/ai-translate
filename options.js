@@ -12,12 +12,14 @@ const showPart = () => {
 addEventListener('hashchange', showPart);
 showPart();
 
-// One form per provider key. Save checks the key first: a key the provider rejects is never stored; one that can't be
-// checked right now still is.
-function keyForm({ form, input, eye: eyeSlot, status, save, storeKey, provider }) {
+// One row per provider: the key shows masked, Add key / Edit opens its form. Save checks the key first: a key the
+// provider rejects is never stored; one that can't be checked right now still is.
+function keyRow(row, storeKey, provider, onSaved) {
+  const q = s => row.querySelector(s);
+  const form = q('form'), input = q('input'), status = q('.status'), save = q('.save'), toggle = q('.toggle'), meta = q('.meta');
   const say = (text, tone = 'ok') => {
     status.textContent = text;
-    status.className = tone === 'ok' ? 'sub' : tone; // .good / .warn / .bad boxes from tokens.css
+    status.className = 'status ' + (tone === 'ok' ? 'sub' : tone); // .good / .warn / .bad boxes from tokens.css
     status.setAttribute('role', tone === 'warn' || tone === 'bad' ? 'alert' : 'status');
     fade(status, tone === 'good');
   };
@@ -28,34 +30,44 @@ function keyForm({ form, input, eye: eyeSlot, status, save, storeKey, provider }
     eye.title = show ? 'Hide key' : 'Show key';
     eye.setAttribute('aria-label', eye.title);
   });
-  eyeSlot.append(eye);
-  // A stored key is locked behind an Edit button; with no key (or while editing) the field is open and the button saves.
-  let saved = '', editing = false;
-  const mode = () => {
-    const locked = !!saved && !editing;
-    input.readOnly = locked;
-    save.textContent = locked ? 'Edit' : 'Save';
-    save.classList.toggle('m', !locked); // Edit is a secondary button
-    save.disabled = !locked && !saved && !input.value.trim();
+  q('.eye').append(eye);
+  q('.state').append(icon('check'), 'Connected');
+  let saved = '';
+  const draw = () => {
+    meta.textContent = saved ? saved.slice(0, 4) + '••••••••' + saved.slice(-4) : row.dataset.note;
+    meta.classList.toggle('key', !!saved);
+    q('.state').hidden = !saved;
+    q('.remove').hidden = !saved;
+    toggle.hidden = !form.hidden;
+    toggle.textContent = saved ? 'Edit' : 'Add key';
+    save.disabled = !input.value.trim();
+    onSaved();
   };
-  const show = () => chrome.storage.local.get(storeKey).then(o => { input.value = saved = o[storeKey] || ''; editing = false; mode(); });
+  const open = () => {
+    form.hidden = false;
+    input.value = saved;
+    say('');
+    draw();
+    input.focus();
+    input.select();
+  };
+  const close = () => { form.hidden = true; draw(); toggle.focus(); };
+  const show = () => chrome.storage.local.get(storeKey).then(o => { saved = o[storeKey] || ''; draw(); });
   show();
-  input.oninput = () => { say(''); mode(); }; // an old verdict no longer matches what is typed
+  toggle.onclick = open;
+  q('.cancel').onclick = () => { say(''); close(); };
+  input.oninput = () => { say(''); save.disabled = !input.value.trim(); }; // an old verdict no longer matches what is typed
+  input.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  q('.remove').onclick = async () => {
+    await chrome.storage.local.remove(storeKey);
+    saved = '';
+    close();
+    say('Key removed. Models that need it are skipped.');
+  };
   form.onsubmit = async e => {
     e.preventDefault();
-    if (input.readOnly) {
-      editing = true;
-      mode();
-      return input.select();
-    }
     const key = input.value.trim();
-    if (!key) {
-      await chrome.storage.local.remove(storeKey);
-      saved = '';
-      editing = false;
-      mode();
-      return say('Key removed. Models that need it are skipped.');
-    }
+    if (!key) return;
     save.disabled = true;
     say('Checking key…');
     const r = await chrome.runtime.sendMessage({ type: 'checkKey', key, provider });
@@ -63,18 +75,42 @@ function keyForm({ form, input, eye: eyeSlot, status, save, storeKey, provider }
     if (r.error?.kind === 'badkey') return say('This key isn\'t valid, so it wasn\'t saved. Check it and try again.', 'bad');
     await chrome.storage.local.set({ [storeKey]: key });
     saved = key;
-    editing = false;
-    mode();
+    close();
     if (r.ok) say('Saved. Key works ✓', 'good');
     else if (r.error.kind === 'quota') say('Saved. The key is valid but out of free quota for now.', 'warn');
     else say('Saved, but the key couldn\'t be checked right now (network or service error).', 'warn');
   };
-  return c => { if (c[storeKey] && document.activeElement !== input) show(); }; // don't overwrite what is being typed
+  return { has: () => !!saved, open, name: row.querySelector('.name').textContent, changed: c => { if (c[storeKey]) show(); } };
 }
-const keyShows = [
-  keyForm({ form: $('keyForm'), input: $('key'), eye: $('eye'), status: $('status'), save: $('save'), storeKey: 'apiKey', provider: 'gemini' }),
-  keyForm({ form: $('groqForm'), input: $('groqKey'), eye: $('groqEye'), status: $('groqStatus'), save: $('groqSave'), storeKey: 'groqKey', provider: 'groq' }),
-];
+
+// Count and nudge: no key → add one; one key → add the other as a backup (one service alone is often busy).
+const drawNudge = () => {
+  if (keyRows.length < 2) return; // rows still being made
+  const on = keyRows.filter(r => r.has()), off = keyRows.filter(r => !r.has());
+  $('keyCount').textContent = on.length ? `${on.length} of ${keyRows.length} services connected` : 'No service connected yet';
+  $('nudge').hidden = !off.length;
+  if (!off.length) return;
+  $('nudgeTitle').textContent = on.length ? 'Add a backup key' : 'Add a free key to use AI';
+  $('nudgeText').textContent = on.length
+    ? `Only ${on[0].name} is connected. At busy hours it often says it's overloaded, and AI features stop. A second free key keeps them working.`
+    : `Without one, only quick translation works. ${off[0].name} takes a minute to set up.`;
+  $('nudgeBtn').textContent = `Add ${off[0].name} key`;
+  $('nudgeBtn').onclick = off[0].open;
+};
+$('nudgeIcon').append(icon('alert'));
+const keyRows = [];
+keyRows.push(keyRow($('gemini'), 'apiKey', 'gemini', drawNudge), keyRow($('groq'), 'groqKey', 'groq', drawNudge));
+drawNudge();
+
+// Info toggletip: click opens, Esc or a click outside closes, focus goes back to the button.
+const tip = $('tip');
+const info = iconButton('info', 'About AI models', () => setTip(tip.hidden));
+info.setAttribute('aria-controls', 'tip');
+info.setAttribute('aria-expanded', 'false');
+$('infoSlot').replaceWith(info);
+const setTip = open => { tip.hidden = !open; info.setAttribute('aria-expanded', open); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !tip.hidden) { setTip(false); info.focus(); } });
+addEventListener('click', e => { if (!tip.hidden && !e.target.closest('.head')) setTip(false); });
 
 
 // Languages: two pairs (selection, rewrite), each saved on change; a pair of the same language is never stored.
@@ -114,10 +150,21 @@ $('swap').append(iconButton('swap', 'Swap languages', () => {
   saveWrite();
 }));
 
+// History keep-time: 1 to MAX_HISTORY_DAYS days, stored as historyDays (not synced to the sheet).
+const daysSel = $('historyDays');
+for (let d = 1; d <= MAX_HISTORY_DAYS; d++) daysSel.append(el('option', { value: d }, d === 1 ? '1 day' : `${d} days`));
+chrome.storage.local.get('historyDays').then(o => { daysSel.value = historyDays(o.historyDays); });
+daysSel.onchange = async () => {
+  await chrome.storage.local.set({ historyDays: historyDays(daysSel.value) });
+  $('historyStatus').className = 'small status good';
+  $('historyStatus').textContent = 'Saved.';
+  fade($('historyStatus'), true);
+};
+
 // Settings can arrive from the Google sheet (another device) while this page is open.
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local') return;
-  keyShows.forEach(f => f(c));
+  keyRows.forEach(r => r.changed(c));
   if (LANG_KEYS.some(k => c[k])) showLangs();
 });
 

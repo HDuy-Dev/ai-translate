@@ -11,8 +11,36 @@
   .field .ib{position:absolute;top:2px;right:2px}
   input:read-only{background:var(--soft);color:var(--sub);cursor:default}
   .panel a:not(.btn){color:var(--text);text-underline-offset:4px}
-  #status:empty,#groqStatus:empty{display:none}
-  #status.sub,#groqStatus.sub{margin-top:-4px}
+  /* AI models: title + info toggletip, nudge, one row per service */
+  .head{position:relative;display:flex;align-items:center;gap:2px;margin-bottom:2px}
+  .panel .head h2{margin:0}
+  .head .ib{min-width:28px;height:28px}
+  .tip{position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:var(--shadow-lg);font-size:13px}
+  .panel .tip p{margin:0 0 8px}
+  .tip ul{margin:0 0 8px;padding-left:18px}
+  .tip li{margin:2px 0}
+  .panel .tip .small{margin:0}
+  .nudge{display:flex;gap:10px;margin-bottom:12px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--chat) 30%,transparent);border-radius:8px;background:var(--ctint);font-size:13px}
+  .nudge svg{flex:none;width:16px;height:16px;margin-top:2px;color:var(--chat)}
+  .nudge b{display:block;font-weight:600}
+  .nudge .btn{margin-top:8px}
+  .list{border:1px solid var(--line);border-radius:10px}
+  .prov{padding:10px 12px}
+  .prov + .prov{border-top:1px solid var(--line)}
+  .prov .top{display:flex;align-items:center;gap:10px;min-height:32px}
+  .logo{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font:600 13px/1 var(--sans);color:#fff}
+  .prov .name{font-weight:500}
+  .tag{margin-left:6px;padding:0 6px;border-radius:999px;background:var(--good-bg);color:var(--good);font-size:11px;font-weight:500}
+  .meta{display:block;font-size:12px;color:var(--sub)}
+  .meta.key{font-family:ui-monospace,monospace}
+  .state{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;color:var(--good)}
+  .state svg{width:14px;height:14px}
+  .form{margin:10px 0 2px 38px}
+  .field{margin-bottom:8px}
+  .form .bar{display:flex;align-items:center;gap:8px}
+  .form .get{margin-left:auto;font-size:12px}
+  .panel .prov .status{margin:8px 0 0 38px}
+  .prov .status.sub{margin-top:4px}
   .langs{display:flex;align-items:flex-end;gap:8px}
   .langs label{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;color:var(--sub);font-size:12px}
   /* pickers echo the logo: orange 文 bubble = source, blue A bubble = target */
@@ -47,29 +75,80 @@
   </div>
   <p id="writeStatus" class="small status" role="status"></p>
 </section>
+<section class="panel" data-part="history" aria-labelledby="hiTitle">
+  <h2 id="hiTitle">History</h2>
+  <p class="sub">Entries you haven't saved are deleted after this many days, here and in your Google sheet.</p>
+  <div class="langs">
+    <label>Keep for<span class="pick"><select id="historyDays" aria-describedby="historyStatus"></select></span></label>
+  </div>
+  <p id="historyStatus" class="small status" role="status"></p>
+</section>
 <section class="panel" data-part="key" aria-labelledby="keyTitle">
-  <h2 id="keyTitle">AI models</h2>
-  <p class="sub">Needed to rewrite sentences and translate in context. Quick translation works without a key. Add one or both keys: if one service is busy or out of quota, the other is used.</p>
-  <form id="keyForm">
-    <label class="small" for="key">Gemini API key</label>
-    <div class="field">
-      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Gemini API key">
-      <span id="eye"></span>
+  <div class="head">
+    <h2 id="keyTitle">AI models</h2>
+    <span id="infoSlot"></span>
+    <div class="tip" id="tip" role="dialog" aria-label="About AI models" hidden>
+      <p>A key lets AI do the jobs Google Translate can't:</p>
+      <ul>
+        <li>Translate a selection using the text around it</li>
+        <li>Rewrite your sentences, casual and polite</li>
+        <li>Fix typos before translating</li>
+        <li>Make review exercises</li>
+      </ul>
+      <p>Quick translation works without a key.</p>
+      <p class="small">Both keys are free. When one service is busy or out of quota, the other answers. Keys stay in this browser and go only to their own service.</p>
     </div>
-    <p id="status"></p>
-    <div class="bar"><button type="submit" class="btn m" id="save">Save</button></div>
-  </form>
-  <p class="small" style="margin:12px 0 0">No key yet? <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Get a free Gemini key</a></p>
-  <form id="groqForm" style="margin-top:16px">
-    <label class="small" for="groqKey">Groq API key (optional, free)</label>
-    <div class="field">
-      <input id="groqKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Groq API key">
-      <span id="groqEye"></span>
+  </div>
+  <p class="small" id="keyCount"></p>
+  <div class="nudge" id="nudge" role="note" hidden>
+    <span id="nudgeIcon"></span>
+    <div><b id="nudgeTitle"></b><span id="nudgeText"></span><br><button type="button" class="btn s m" id="nudgeBtn"></button></div>
+  </div>
+  <div class="list">
+    <div class="prov" id="gemini" data-note="Best quality">
+      <div class="top">
+        <span class="logo" style="background:#2563eb" aria-hidden="true">G</span>
+        <span class="grow"><span class="name">Google Gemini</span><span class="tag">Free</span><span class="meta"></span></span>
+        <span class="state" hidden></span>
+        <button type="button" class="btn s toggle"></button>
+      </div>
+      <form class="form" hidden>
+        <label class="sr" for="geminiKey">Gemini API key</label>
+        <div class="field">
+          <input id="geminiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Gemini API key">
+          <span class="eye"></span>
+        </div>
+        <div class="bar">
+          <button type="submit" class="btn s m save">Save</button><button type="button" class="btn s cancel">Cancel</button>
+          <button type="button" class="link remove">Remove key</button>
+          <a class="get" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Get a free Gemini key ↗</a>
+        </div>
+      </form>
+      <p class="status"></p>
     </div>
-    <p id="groqStatus"></p>
-    <div class="bar"><button type="submit" class="btn m" id="groqSave">Save</button></div>
-  </form>
-  <p class="small" style="margin:12px 0 0"><a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Get a free Groq key</a> · <a href="https://console.groq.com/docs/models" target="_blank" rel="noreferrer">Model ids</a></p>
+    <div class="prov" id="groq" data-note="Very fast">
+      <div class="top">
+        <span class="logo" style="background:#f55036" aria-hidden="true">Q</span>
+        <span class="grow"><span class="name">Groq</span><span class="tag">Free</span><span class="meta"></span></span>
+        <span class="state" hidden></span>
+        <button type="button" class="btn s toggle"></button>
+      </div>
+      <form class="form" hidden>
+        <label class="sr" for="groqKey">Groq API key</label>
+        <div class="field">
+          <input id="groqKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Groq API key">
+          <span class="eye"></span>
+        </div>
+        <div class="bar">
+          <button type="submit" class="btn s m save">Save</button><button type="button" class="btn s cancel">Cancel</button>
+          <button type="button" class="link remove">Remove key</button>
+          <a class="get" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Get a free Groq key ↗</a>
+        </div>
+      </form>
+      <p class="status"></p>
+    </div>
+  </div>
+  <p class="small" style="margin:10px 0 0">Services are tried top to bottom. You don't pick models: add keys and the extension picks.</p>
 </section>
 <section class="panel" data-part="sync" id="syncPanel" aria-label="Google sync"></section>
 <p id="version" class="small" style="margin:12px 0 0;text-align:center"></p>

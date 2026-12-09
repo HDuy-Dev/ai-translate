@@ -38,6 +38,17 @@
   .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px max(16px,(100% - 1100px) / 2);background:var(--card);border-bottom:2px solid var(--edge)}
   .brand{display:flex;align-items:center;gap:8px;font:800 22px var(--round)}
   .bub{display:inline-grid;place-items:center;height:28px;padding:0 9px;border-radius:10px 10px 10px 3px;background:var(--orange-d);color:#fff;font:800 13px var(--round)}
+  .streak{position:relative;display:inline-flex;align-items:center;gap:6px;margin-left:auto;height:40px;padding:0 14px 0 10px;border-radius:14px;border-bottom:4px solid #c2410c;background:linear-gradient(180deg,#fb923c,#f97316);color:#fff;font:800 20px var(--round);font-variant-numeric:tabular-nums;box-shadow:0 0 0 3px rgba(249,115,22,.18),0 6px 18px rgba(249,115,22,.45);animation:glow 2.4s ease-in-out infinite}
+  .streak svg{width:24px;height:24px;fill:#fde047;stroke:#fff7ed;transform-origin:50% 90%;animation:flick .9s ease-in-out infinite alternate;filter:drop-shadow(0 0 4px #fde047)}
+  .streak::before,.streak::after{content:"";position:absolute;left:20px;bottom:24px;width:5px;height:5px;border-radius:50%;background:#fde047;box-shadow:0 0 6px 2px #fb923c;opacity:0;animation:ember 1.6s ease-out infinite;pointer-events:none}
+  .streak::after{left:28px;width:4px;height:4px;animation-delay:.8s;animation-duration:1.9s}
+  .streak.off{border-bottom-color:var(--edge);background:var(--soft);color:var(--sub);box-shadow:none;animation:none}
+  .streak.off svg{fill:none;stroke:currentColor;filter:none;animation:none}
+  .streak.off::before,.streak.off::after{display:none}
+  @keyframes flick{0%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.08,1.14) rotate(2deg)}100%{transform:scale(.96,1.05) rotate(4deg)}}
+  @keyframes ember{0%{opacity:0;transform:translate(0,0) scale(1)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx,-6px),-30px) scale(.3)}}
+  .streak::after{--dx:7px}
+  @keyframes glow{50%{box-shadow:0 0 0 5px rgba(249,115,22,.12),0 6px 26px rgba(249,115,22,.65)}}
   .bub.to{border-radius:10px 10px 3px 10px;background:var(--blue)}
   .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px max(16px,(100% - 1100px) / 2);border-top:2px solid var(--edge);background:var(--card)}
   .bar .small{font-size:15px;font-weight:700;color:var(--muted)}
@@ -158,8 +169,24 @@
   .srow.asking .acts{flex-basis:100%}
   .empty{padding:24px;text-align:center;color:var(--muted);font-weight:600}
   .loading{animation:pulse 1.2s ease-in-out infinite}
+  /* game feel: cards slide in, right answers pop, misses shake, confetti */
+  @keyframes in{from{opacity:0;transform:translateY(14px) scale(.98)}}
+  #card>*{animation:in .35s cubic-bezier(.2,.9,.3,1.3) backwards}
+  #card>:nth-child(2){animation-delay:.05s}#card>:nth-child(3){animation-delay:.1s}#card>:nth-child(4){animation-delay:.15s}#card>:nth-child(n+5){animation-delay:.2s}
+  #card>.sheet{animation:win .45s cubic-bezier(.2,.9,.3,1.4);animation-delay:0s}
+  #card>.sheet.miss{animation:up .2s ease-out,shake .4s .1s}
+  @keyframes win{0%{opacity:0;transform:scale(.9) translateY(12px)}60%{transform:scale(1.02)}}
+  @keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+  .hi .mascot,#prep .mascot{animation:bob 2.4s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-6px)}}
+  #done .mascot{animation:hop .6s cubic-bezier(.3,1.6,.5,1) 3}
+  @keyframes hop{50%{transform:translateY(-18px) rotate(-6deg)}}
+  #tally .tile{animation:in .4s cubic-bezier(.2,.9,.3,1.3) backwards}
+  #tally .tile:nth-child(2){animation-delay:.1s}#tally .tile:nth-child(3){animation-delay:.2s}#tally .tile:nth-child(4){animation-delay:.3s}
+  .confetti{position:fixed;z-index:9;width:9px;height:13px;margin:-6px 0 0 -4px;border-radius:3px;pointer-events:none;animation:fly 1.1s ease-out forwards}
+  @keyframes fly{40%{transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r) / 2))}to{transform:translate(calc(var(--dx) * 1.2),calc(var(--dy) + 220px)) rotate(var(--r));opacity:0}}
   @media (max-width:640px){.rate,#tally{grid-template-columns:repeat(2,minmax(0,1fr))}.home .left{max-width:none}}
-  @media (prefers-reduced-motion:reduce){.loading,.spin,.sheet{animation:none}.prog i,.cta{transition:none}.rate button:hover{transform:none}}
+  @media (prefers-reduced-motion:reduce){.streak,.streak svg,.streak::before,.streak::after,.loading,.spin,.sheet,#card>*,#card>.sheet,#card>.sheet.miss,.mascot,.hi .mascot,#prep .mascot,#done .mascot,#tally .tile{animation:none}.prog i,.cta{transition:none}.rate button:hover{transform:none}}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -175,6 +202,7 @@
 <section id="start" class="screen" aria-labelledby="pick">
   <header class="top">
     <div class="brand"><span class="bub">VI</span><span class="bub to" id="toBub">EN</span><span>Review</span></div>
+    <span class="streak" id="streak" role="img"></span>
     <button type="button" class="ghost" id="openSaved"></button>
   </header>
   <div class="home wrap">
@@ -250,4 +278,5 @@
 
 <script src="lib.js"></script>
 <script src="ui.js"></script>
+<script src="game.js"></script>
 <script src="review.js"></script>

@@ -11,6 +11,7 @@ assert.deepStrictEqual(parseLite([['chạy', 'en']]), { text: 'chạy', dict: []
 assert.strictEqual(parseLite(['xin chào']).text, 'xin chào');
 console.log('ok lite');
 const B = require('./background.js');
+B.aiBusy.retryMs = 0; // no real pause between retry passes
 const wrap = o => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] });
 assert.throws(() => B.parseGemini(wrap({ chat: { en: 'a' } }), ['chat.en', 'polite.en']), /polite\.en/);
 assert.strictEqual(B.parseGemini(wrap({ english: 'x' }), ['english']).english, 'x');
@@ -251,6 +252,19 @@ console.log('ok lib');
     assert.deepStrictEqual([or.translation, or.fallback, sent[0].auth, sent[0].body.model], ['Chào', undefined, 'Bearer gq', 'openai/gpt-oss-120b']);
     assert.strictEqual(sent[0].body.response_format.type, 'json_object');
     assert.ok(sent[0].body.messages[0].content.includes('"type":"object"')); // the schema, in the prompt
+    // busy Gemini models were sent to the back: the next call goes straight to Groq
+    const hit = [];
+    globalThis.fetch = async url => { hit.push(url);
+      return reply({ choices: [{ message: { content: JSON.stringify({ sourceLang: 'ja', translation: 'Chào' }) } }] }); };
+    await B.translate({ text: 'おはよう', context: 'c5', mode: 'context' });
+    assert.ok(hit[0].includes('api.groq.com'));
+    // every model busy once: one more pass after a pause gets the answer
+    B.aiBusy.until.clear();
+    let n = 0;
+    globalThis.fetch = async () => (n++ < 4 ? busy : reply(wrap({ sourceLang: 'ja', translation: 'Lại' }))); // 4 models, then Gemini again
+    assert.strictEqual((await B.translate({ text: 'おはよう', context: 'c6', mode: 'context' })).translation, 'Lại');
+    assert.strictEqual(n, 5);
+    B.aiBusy.until.clear();
     delete chrome.storage.local.m.groqKey;
     globalThis.fetch = before;
   }
@@ -328,6 +342,12 @@ console.log('ok lib');
     await B.translateText('Can dhs with mre');
     const ai = chrome.storage.session.m.translate.result;
     assert.deepStrictEqual([ai.via, ai.corrected, ai.translation], ['AI', 'Can share with me', 'Chia sẻ với tôi']);
+    globalThis.fetch = async url => url.includes('generativelanguage')
+      ? reply(wrap({ sourceLang: 'en', translation: 'Bị hoãn lại.', corrected: 'Pushed back.' }))
+      : assert.fail('useAI must skip Google');
+    await B.translateText('Pushed back.', true); // "Better with AI": straight to the AI
+    assert.ok(B.buildPrompt('hi', '', '', undefined, true, true).includes('Thầy/con') && !B.buildPrompt('hi', '', '').includes('Thầy/con'));
+    assert.deepStrictEqual([chrome.storage.session.m.translate.result.via, chrome.storage.session.m.translate.result.translation], ['AI', 'Bị hoãn lại.']);
     chrome.storage.local.m.apiKey = key;
     console.log('ok popup translate');
     if (mode === undefined) delete chrome.storage.local.m.mode; else chrome.storage.local.m.mode = mode;
@@ -701,4 +721,14 @@ console.log('ok errors');
   assert.deepStrictEqual(L.formatTranslation(label, 'Các bản phát hành sắp tới: Xem trước.\nBản phát hành sắp tới:').blocks[0].parts,
     [['Các bản phát hành sắp tới:', true], [' Xem trước.', false]]);
   console.log('ok format');
+}
+
+{
+  const day = 864e5, now = 10 * day, e = (source, ago) => ({ type: 'translate', source, time: now - ago * day });
+  const saved = { k: { source: 'kept' }, g: { source: 'gone', deleted: true } };
+  const old = L.expiredHistory([e('a', 4), e('b', 2), e('kept', 5), e('gone', 5)], saved, undefined, now).map(x => x.source);
+  assert.deepStrictEqual(old, ['a', 'gone']); // default 3 days; a live save is kept, a removed one is not
+  assert.strictEqual(L.expiredHistory([e('a', 4)], {}, 7, now).length, 0);
+  assert.strictEqual(L.historyDays(30), 7); assert.strictEqual(L.historyDays(0), 3); assert.strictEqual(L.historyDays('x'), 3);
+  console.log('ok history cleanup');
 }

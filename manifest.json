@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtLffHICwhsmIgFq11YNmi5I6YS9hpj3xUJ8zUGJyWcqyK2AJqtEIqCd8gA+55l1zEYsX8RgkvYsiup8B5YUr9AyChFy+3CHnNAQeV0N2Gd2DrrxHAcBHrrWELK3prtcZzn6JQfrex0RDEN/SbsA0f6rgZ1QcSAuTD57FwYAbu7q6xkTuwQxEqr1VsW5TQNvpCXIQreunbiFUnhV1sUC1JLFssdk7uzMrCp+wFc0LBoCJ0pjeVezWpgGJTmWhyrvxVSd3nSS5ikJh5JFepzPLgecj6nv0qit4mdO3ku/44aVFUNnFIibNDOxXATSK4mQ23nXWJSa+HG3kToJPK7u+mwIDAQAB",
   "name": "AI Translate",
-  "version": "2.1",
+  "version": "2.2",
   "description": "Select a word or phrase to see what it means in context (Gemini or Groq AI).",
   "permissions": ["storage", "identity", "alarms"],
   "host_permissions": [
