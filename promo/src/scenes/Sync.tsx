@@ -17,7 +17,7 @@ export const Sync: React.FC = () => {
   return (
     <AbsoluteFill style={{ fontFamily: sans }}>
       <div style={{ position: "absolute", left: 120, top: 0, bottom: 0, display: "flex", alignItems: "center", width: 640 }}>
-        <Headline at={6} color={T.sheet} kicker="Google Sheets sync" title={<>Your history.<br />Your Drive.</>} sub="Every rewrite, in every language, saved to a Sheet in your own Drive — on every device." />
+        <Headline at={6} color={T.sheet} kicker="Google Sheets sync" title={<>Your history.<br />Your Drive.</>} sub="Every rewrite and saved sentence, in every language, saved to a Sheet in your own Drive — on every device." />
       </div>
       <div style={{
         position: "absolute", right: 90, top: 150, width: 1060, borderRadius: 18, overflow: "hidden", background: T.bg, border: `1px solid ${T.line}`, boxShadow: T.shadowLg,

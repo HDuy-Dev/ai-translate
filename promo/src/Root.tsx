@@ -4,6 +4,7 @@ import { Main, MAIN_FRAMES, Stage } from "./Main";
 import { Select } from "./scenes/Select";
 import { Langs } from "./scenes/Langs";
 import { Rewrite } from "./scenes/Rewrite";
+import { Review } from "./scenes/Review";
 import { Sync } from "./scenes/Sync";
 import { Free } from "./scenes/Free";
 import { Outro } from "./scenes/Outro";
@@ -19,6 +20,7 @@ export const RemotionRoot: React.FC = () => (
       <Composition id="shot-1-select" component={staged(Select)} durationInFrames={210} fps={30} width={1280} height={800} />
       <Composition id="shot-5-langs" component={staged(Langs)} durationInFrames={120} fps={30} width={1280} height={800} />
       <Composition id="shot-2-rewrite" component={staged(Rewrite)} durationInFrames={210} fps={30} width={1280} height={800} />
+      <Composition id="shot-6-review" component={staged(Review)} durationInFrames={150} fps={30} width={1280} height={800} />
       <Composition id="shot-3-sync" component={staged(Sync)} durationInFrames={210} fps={30} width={1280} height={800} />
       <Composition id="shot-4-free" component={staged(Free)} durationInFrames={210} fps={30} width={1280} height={800} />
       <Composition id="tile-small" component={staged(Tile, 1.6)} durationInFrames={90} fps={30} width={440} height={280} />

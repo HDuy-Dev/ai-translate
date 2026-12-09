@@ -8,12 +8,13 @@ import { Hook } from "./scenes/Hook";
 import { Select } from "./scenes/Select";
 import { Langs } from "./scenes/Langs";
 import { Rewrite } from "./scenes/Rewrite";
+import { Review } from "./scenes/Review";
 import { Sync } from "./scenes/Sync";
 import { Free } from "./scenes/Free";
 import { Outro } from "./scenes/Outro";
 
 const T = linearTiming({ durationInFrames: 15 });
-export const MAIN_FRAMES = 105 + 210 + 120 + 210 + 165 + 120 + 120 - 6 * 15;
+export const MAIN_FRAMES = 105 + 210 + 120 + 210 + 150 + 165 + 120 + 120 - 7 * 15;
 
 export const Main: React.FC = () => (
   <AbsoluteFill>
@@ -28,6 +29,8 @@ export const Main: React.FC = () => (
       <TransitionSeries.Sequence name="Langs" durationInFrames={120}><Langs /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={slide({ direction: "from-right" })} timing={T} />
       <TransitionSeries.Sequence name="Rewrite" durationInFrames={210}><Rewrite /></TransitionSeries.Sequence>
+      <TransitionSeries.Transition presentation={slide({ direction: "from-right" })} timing={T} />
+      <TransitionSeries.Sequence name="Review" durationInFrames={150}><Review /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={slide({ direction: "from-right" })} timing={T} />
       <TransitionSeries.Sequence name="Sync" durationInFrames={165}><Sync /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={T} />

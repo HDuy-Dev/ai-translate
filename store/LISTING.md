@@ -8,7 +8,7 @@ Everything to paste into the [Developer Dashboard](https://chrome.google.com/web
 |---|---|
 | Package | `dist/ai-translate-<version>.zip` (run `./pack.sh`) |
 | Store icon 128×128 | `icons/icon128.png` |
-| Screenshots 1280×800 (up to 5) | Suggested order: `shot-1-select`, `shot-5-langs`, `shot-2-rewrite`, `shot-3-sync`, `shot-4-free` |
+| Screenshots 1280×800 (up to 5; pick the best 5 of 6) | Suggested order: `shot-1-select`, `shot-5-langs`, `shot-2-rewrite`, `shot-6-review`, `shot-3-sync`, `shot-4-free` |
 | Small promo tile 440×280 | `store/tile-small.png` |
 | Marquee 1400×560 | `store/tile-marquee.png` |
 | Promo video (link YouTube) | `store/promo.mp4` → upload to YouTube (Unlisted is fine), paste the link |

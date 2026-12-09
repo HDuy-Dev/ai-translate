@@ -11,7 +11,7 @@ const TOTAL_FRAMES = Function(`return ${readFileSync(new URL("src/Main.tsx", imp
 const LEN = Math.ceil((TOTAL_FRAMES / FPS) * SR);
 const sec = (frame) => frame / FPS;
 // Scene starts (frames): each scene begins 15 frames before the previous one ends (transition overlap).
-const S = { hook: 0, select: 90, langs: 285, rewrite: 390, sync: 585, free: 735, outro: 840 };
+const S = { hook: 0, select: 90, langs: 285, rewrite: 390, review: 585, sync: 720, free: 870, outro: 975 };
 const DROP = sec(S.select), OUTRO = sec(S.outro);
 
 let seed = 7;
@@ -134,7 +134,7 @@ bassNote(OUTRO, 36, 3.5, 1.2);
 // Sound effects on the picture (frames from each scene's start) ---------------
 const at = (scene, f) => sec(S[scene] + f);
 crash(DROP, 0.8); boom(DROP, 0.7);
-[S.select, S.langs, S.rewrite, S.sync, S.free, S.outro].forEach((f) => whoosh(sec(f) - 0.2));
+[S.select, S.langs, S.rewrite, S.review, S.sync, S.free, S.outro].forEach((f) => whoosh(sec(f) - 0.2));
 // Hook: floating phrases pop in on a rising scale, headlines land.
 [0, 5, 10, 15, 20, 25, 30].forEach((d, i) => pop(at("hook", d), [72, 74, 76, 79, 81, 84, 86][i], 0.75));
 kick(at("hook", 8), 0.7); kick(at("hook", 30), 0.9);
@@ -153,6 +153,9 @@ for (let i = 0; i < typed; i++) key(at("rewrite", 24 + (i * 42) / typed));
 click(at("rewrite", 74));
 pop(at("rewrite", 96), 76); pop(at("rewrite", 106), 81);
 bell(at("rewrite", 120), 84, 0.6);
+// Review: six word taps, then the win chime.
+[30, 42, 54, 66, 78, 90].forEach((f, i) => pop(at("review", f), [72, 74, 76, 79, 81, 84][i], 0.7));
+bell(at("review", 102), 88, 0.9); click(at("review", 126));
 // Sync: each row lands on the next note, then the devices.
 [26, 40, 54, 68, 82].forEach((f, i) => pluck(at("sync", f), [84, 86, 88, 91, 93][i], 1, sfx));
 [100, 106, 112].forEach((f, i) => pop(at("sync", f), [79, 83, 86][i], 0.8));
