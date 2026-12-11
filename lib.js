@@ -260,7 +260,33 @@
 
   const OFFLINE_TYPES = ['flashcard', 'type', 'reorder', 'listen'], AI_TYPES = ['gap', 'choice', 'error', 'tone', 'make'];
 
-  const api = { HISTORY_DAYS, MAX_HISTORY_DAYS, historyDays, expiredHistory, OFFLINE_TYPES, AI_TYPES, fixedSlot, shownSlots, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
+  // The word at a character offset; null on spaces, punctuation and bare numbers. Segmenter handles CJK.
+  function wordAt(text, offset) {
+    for (const { segment, index, isWordLike } of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text))
+      if (offset >= index && offset < index + segment.length)
+        return isWordLike && /\p{L}/u.test(segment) ? { word: segment, start: index, end: index + segment.length } : null;
+    return null;
+  }
+  // Caption history, newest last. A line that grows replaces itself; rolling captions repeat the last words.
+  function addLine(lines, line) {
+    const last = lines[lines.length - 1];
+    if (!last) return [line];
+    if (line.startsWith(last)) return [...lines.slice(0, -1), line];
+    if (last.endsWith(line)) return lines;
+    const a = last.split(' '), b = line.split(' ');
+    let k = Math.min(a.length, b.length);
+    while (k > 1 && a.slice(-k).join(' ') !== b.slice(0, k).join(' ')) k--;
+    return [...lines, k > 1 ? b.slice(k).join(' ') : line].slice(-6);
+  }
+  // The visible caption, completed backwards to the last sentence end. Without any punctuation, just the caption.
+  function sentenceFrom(lines, visible) {
+    const all = lines.join(' ');
+    const at = all.lastIndexOf(visible);
+    const parts = (at < 0 ? all : all.slice(0, at)).split(/[.!?…。！？]/);
+    return `${parts.length > 1 ? parts.pop().trim() : ''} ${visible}`.trim().slice(-1000);
+  }
+
+  const api = { wordAt, addLine, sentenceFrom, HISTORY_DAYS, MAX_HISTORY_DAYS, historyDays, expiredHistory, OFFLINE_TYPES, AI_TYPES, fixedSlot, shownSlots, wordDiff, KNOWN_DAYS, newCard, schedule, intervalLabel, isDue, isKnown, savedKey, studyItem, mergeSaved, hasSecret, maskSecrets, checkText, addHistory, mergeHistory, historyKey, placeBox, errorKind, errorText, syncErrorText, canRetry, isStale, contextAround,
     LANGS, LANG_KEYS, sameLang, MODELS, providerOf, pickVoice, modelId, langCode, langName, defaultLangs, backLang, getLangs, sourceLines, formatTranslation };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;

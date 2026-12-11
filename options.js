@@ -161,6 +161,14 @@ daysSel.onchange = async () => {
   fade($('historyStatus'), true);
 };
 
+const videoSwitch = $('videoHover');
+chrome.storage.local.get('videoHover').then(o => videoSwitch.setAttribute('aria-checked', o.videoHover !== false));
+videoSwitch.onclick = () => {
+  const on = videoSwitch.getAttribute('aria-checked') !== 'true';
+  videoSwitch.setAttribute('aria-checked', on);
+  chrome.storage.local.set({ videoHover: on });
+};
+
 // Settings can arrive from the Google sheet (another device) while this page is open.
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local') return;

@@ -60,16 +60,20 @@ let downInside = false;
 const send = async message => chrome.runtime.sendMessage(message);
 const save = async values => chrome.storage.local.set(values);
 
+// A fullscreen element is its own coordinate space: page scroll does not apply inside it.
+const origin = () => (document.fullscreenElement ? { x: 0, y: 0 } : { x: scrollX, y: scrollY });
+
 function place() {
   if (!selected || !host.isConnected) return;
   const { rect } = selected;
+  const o = origin();
   const pos = placeBox(
-    { left: rect.left - scrollX, top: rect.top - scrollY, bottom: rect.bottom - scrollY },
+    { left: rect.left - o.x, top: rect.top - o.y, bottom: rect.bottom - o.y },
     { w: box.offsetWidth, h: box.offsetHeight },
     // clientHeight excludes a horizontal scrollbar, but means the viewport only in standards mode.
     { w: document.documentElement.clientWidth, h: document.compatMode === 'CSS1Compat' ? document.documentElement.clientHeight : innerHeight });
-  box.style.left = pos.left + scrollX + 'px';
-  box.style.top = pos.top + scrollY + 'px';
+  box.style.left = pos.left + o.x + 'px';
+  box.style.top = pos.top + o.y + 'px';
 }
 
 // Late web fonts or stylesheet change the size after the first measurement.
@@ -82,11 +86,13 @@ function show(...nodes) {
   place();
 }
 
-function hide() {
+function hide(reason = 'code') {
+  const onClose = selected?.onClose;
   seq++;
   selected = null;
   stopSpeaking();
   host.remove();
+  onClose?.(reason);
 }
 
 // Same rule as the options page: a key Google rejects is never stored; one that can't be checked right now still is.
@@ -179,10 +185,16 @@ function showResult(r, save) {
       place();
     } }, `${r.via} · ${langName(r.from)}${r.detected ? ' (detected)' : ''} → ${langName(r.to)}`, icon('chevron'));
   nodes.push(langLine);
+  const { sentence } = selected;
+  if (sentence && sentence !== text) nodes.push(el('button', { type: 'button', class: 'btn', onclick: () => {
+    Object.assign(selected, { text: sentence, blocks: [{ text: sentence, li: false, bold: [] }] });
+    run();
+  } }, 'Translate sentence'));
   show(...nodes);
 }
 
-const effectiveMode = () => (mode === 'context' ? 'context' : 'direct');
+// A popup opened by code may bring its own mode, which never changes the stored one.
+const effectiveMode = () => ((selected?.mode || mode) === 'context' ? 'context' : 'direct');
 
 async function run() {
   if (!selected) return;
@@ -214,8 +226,9 @@ fromSel.onchange = toSel.onchange = () => {
 };
 
 toggle.onclick = () => {
-  mode = effectiveMode() === 'context' ? 'direct' : 'context';
-  save({ mode }).catch(() => {});
+  const next = effectiveMode() === 'context' ? 'direct' : 'context';
+  if (selected?.mode) selected.mode = next;
+  else save({ mode: mode = next }).catch(() => {});
   run();
 };
 
@@ -279,10 +292,14 @@ async function open(text, sel) {
   const range = sel.getRangeAt(0);
   let blocks = blocksOf(range);
   if (!blocks.length) blocks = [{ text, li: false, bold: [] }];
-  selected = {
-    text: blocks.map(b => b.text).join('\n'), blocks, context: contextOf(sel), title: document.title,
-    rect: { left: r.left + scrollX, top: r.top + scrollY, bottom: r.bottom + scrollY },
-  };
+  openPopup({ text: blocks.map(b => b.text).join('\n'), blocks, context: contextOf(sel), title: document.title, rect: r });
+}
+
+// target.rect is in viewport coordinates. Optional: sentence, mode, onClose(reason).
+async function openPopup(target) {
+  const o = origin();
+  const { left, top, bottom } = target.rect;
+  selected = { blocks: [{ text: target.text, li: false, bold: [] }], ...target, rect: { left: left + o.x, top: top + o.y, bottom: bottom + o.y } };
   const mine = selected;
   try {
     let rate;
@@ -299,7 +316,7 @@ async function open(text, sel) {
     loadFonts();
     sheet.href = chrome.runtime.getURL('tokens.css');
   }
-  document.documentElement.append(host);
+  (document.fullscreenElement || document.documentElement).append(host);
   run();
 }
 
@@ -311,7 +328,7 @@ for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click',
 window.addEventListener('mousedown', e => {
   if (e.target === host) return;
   downInside = false;
-  if (selected) hide();
+  if (selected) hide('click');
 }, true);
 
 window.addEventListener('mouseup', e => {
@@ -326,4 +343,5 @@ window.addEventListener('mouseup', e => {
   });
 }, true);
 
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && selected) hide(); }, true);
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && selected) hide('escape'); }, true);
+document.addEventListener('fullscreenchange', () => { if (selected) hide(); });

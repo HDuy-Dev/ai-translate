@@ -732,3 +732,19 @@ console.log('ok errors');
   assert.strictEqual(L.historyDays(30), 7); assert.strictEqual(L.historyDays(0), 3); assert.strictEqual(L.historyDays('x'), 3);
   console.log('ok history cleanup');
 }
+
+{
+  const at = (t, i) => L.wordAt(t, i)?.word;
+  assert.strictEqual(at('We need to figure out', 12), 'figure');
+  assert.strictEqual(at("don't stop", 2), "don't");
+  assert.strictEqual(at('a, b', 1), undefined);
+  assert.strictEqual(at('12:30 / 45:00', 1), undefined);
+  assert.strictEqual(at('私は学生です', 2), '学生');
+  assert.deepStrictEqual(L.addLine(['we need'], 'we need to'), ['we need to']);
+  assert.deepStrictEqual(L.addLine(['one two three'], 'two three four'), ['one two three', 'four']);
+  assert.deepStrictEqual(L.addLine(['a'], 'a'), ['a']);
+  assert.strictEqual(L.addLine(['1', '2', '3', '4', '5', '6'], '7').length, 6);
+  assert.strictEqual(L.sentenceFrom(['Done. We need to', 'figure out'], 'figure out'), 'We need to figure out');
+  assert.strictEqual(L.sentenceFrom(['so we need', 'to figure'], 'to figure'), 'to figure');
+  console.log('ok subtitles');
+}

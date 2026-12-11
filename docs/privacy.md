@@ -1,6 +1,6 @@
 # AI Translate — Privacy Policy
 
-_Last updated: December 8, 2026_
+_Last updated: December 10, 2026_
 
 AI Translate is a browser extension that translates text you select, translates and rewrites sentences you type,
 and helps you review the sentences you save.
@@ -13,6 +13,7 @@ Only when you use a feature, and only to the service that does the work:
 | When | What is sent | Sent to |
 |---|---|---|
 | You select text | The selected text and the target language | Google Translate (`translate.googleapis.com`, `clients5.google.com`) |
+| You rest the pointer on a word shown over a video, normally its subtitles (can be turned off in settings) | That word or its sentence, recent subtitle text and the page title (secrets masked first) | Google Gemini or Groq with **your own** API key, otherwise Google Translate |
 | You select an English word | That word | Free Dictionary API (`api.dictionaryapi.dev`), for its pronunciation |
 | "In context" is on | The selected text, up to 600 characters around it and the page title (anything that looks like a password, key or card number is masked first) | Google Gemini or Groq, with **your own** API key |
 | You use Translate in the popup | The text you typed and the target language | Google Translate, or Google Gemini or Groq with **your own** API key when "In context" is on |
@@ -21,7 +22,7 @@ Only when you use a feature, and only to the service that does the work:
 | You connect Google (optional) | Your history, saved sentences, review progress and settings, including your API keys | A Google Sheets file in **your own** Google Drive |
 
 These services handle the data under their own privacy policies (Google, Groq, Free Dictionary API).
-Text is never sent while you only browse: nothing leaves the page until you select text, press Translate or Rewrite, or start a review with an AI exercise kind.
+Text is never sent while you only browse: nothing leaves the page until you select text, rest the pointer on a word shown over a video, press Translate or Rewrite, or start a review with an AI exercise kind.
 
 ## What is stored
 

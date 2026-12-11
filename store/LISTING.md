@@ -36,6 +36,7 @@ SELECT TO TRANSLATE
 • Copy with one click. Pick your languages right in the card.
 
 TRANSLATE OR REWRITE FROM THE TOOLBAR
+• Watching a video with subtitles? Rest the pointer on a word to see what it means in that sentence, or translate the whole sentence.
 • The toolbar popup has two modes. Translate uses the same languages as select-to-translate.
 • Rewrite: write in any of the 16 languages, the target language or a mix of both, and rewrite into any other.
 • Get two versions: a casual one for chat (Slack, Teams) and a polite one for email.
@@ -78,7 +79,7 @@ Translate text the user selects on web pages and rewrite sentences the user type
 | Host `generativelanguage.googleapis.com`, `api.groq.com` | Calls Gemini or Groq with the user's own API key for in-context translation, rewriting and review exercises. |
 | Host `api.dictionaryapi.dev` | Gets the IPA pronunciation of a selected English word. |
 | Host `sheets.googleapis.com`, `www.googleapis.com/drive/*`, `www.googleapis.com/oauth2/*` | Reads and writes the history Sheet the extension created in the user's Drive, and shows which account is connected. |
-| Content script on all sites | The translation card must appear on whatever page the user is reading when they select text. It does nothing until the user selects text. |
+| Content script on all sites | The translation card must appear on whatever page the user is reading when they select text. It does nothing until the user selects text or rests the pointer on a word shown over a video (its subtitles). |
 | Remote code | No. All code is in the package. |
 
 **Data usage — tick:**
