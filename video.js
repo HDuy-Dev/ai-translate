@@ -8,6 +8,8 @@
   let pointer = { x: 0, y: 0 };
   let paused = null;   // the video this hover paused
   let wordRect = null; // of the word the popup is about
+  let hoverRect = null; // where it was when hovered: the pointer may still be there after the caption moved
+  let anchor = null, frame = 0; // the hovered word in the page's text, followed while the popup is open
   let native = null;   // { video, track, box, draw }: native captions redrawn as text
 
   // The hovered word's highlight, drawn over it so the page's own caption markup is never touched.
@@ -108,6 +110,30 @@
     native = null;
   }
 
+  // Players move captions when their control bar shows or hides, and may redraw them: stay on the word.
+  function follow() {
+    frame = requestAnimationFrame(follow);
+    let { node } = anchor;
+    if (!node.isConnected || node.data !== anchor.data) {
+      node = textsIn(watched.getBoundingClientRect()).find(t => t.node.data === anchor.data)?.node;
+      if (!node) return mark.remove();
+      anchor.node = node;
+    }
+    const range = document.createRange();
+    range.setStart(node, anchor.start);
+    range.setEnd(node, anchor.end);
+    const rect = range.getBoundingClientRect();
+    if (mark.isConnected && Math.abs(rect.left - wordRect.left) < 1 && Math.abs(rect.top - wordRect.top) < 1) return;
+    wordRect = rect;
+    highlight(rect);
+    if (host.matches(':hover')) return; // never pull the popup from under the pointer
+    const o = origin();
+    selected.rect = { left: rect.left + o.x, top: rect.top + o.y, bottom: rect.bottom + o.y };
+    place();
+  }
+
+  const onWord = (x, y) => wordRect && (inside(wordRect, x, y, PAD) || inside(hoverRect, x, y, PAD));
+
   function wordUnder(x, y) {
     const v = watched.getBoundingClientRect();
     const items = textsIn(v);
@@ -135,7 +161,7 @@
             grew = true;
           }
         }
-        return { word: hit.word, rect: range.getBoundingClientRect(), visible: joined(items.filter(t => block.has(t))) };
+        return { word: hit.word, anchor: { node, data: node.data, start: hit.start, end: hit.end }, rect: range.getBoundingClientRect(), visible: joined(items.filter(t => block.has(t))) };
       }
     }
     return null;
@@ -157,6 +183,7 @@
   function closed(reason) {
     clearTimeout(closeTimer);
     closeTimer = 0;
+    cancelAnimationFrame(frame);
     wordRect = null;
     mark.remove();
     if (reason === 'code') return resumeLater();
@@ -178,16 +205,19 @@
   function lookUp(x, y) {
     if (!watched?.isConnected || (selected && !selected.onClose)) return;
     const hit = wordUnder(x, y);
-    if (!hit || (selected && wordRect && inside(wordRect, x, y))) return;
+    if (!hit || (selected && onWord(x, y))) return;
     keepOpen(); // a close armed on the way here belongs to the previous word
     clearTimeout(resumeTimer);
     resumeTimer = 0;
     readCaptions();
-    wordRect = hit.rect;
+    wordRect = hoverRect = hit.rect;
+    anchor = hit.anchor;
     if (!watched.paused) { watched.pause(); paused = watched; }
     openPopup({ text: hit.word, context: lines.join(' ') || hit.visible, sentence: sentenceFrom(lines, hit.visible),
       title: document.title, rect: hit.rect, mode: 'context', onClose: closed });
     highlight(hit.rect);
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(follow);
   }
 
   // The short delay only forgives a wobble on the way into the popup; further moves do not postpone it.
@@ -213,7 +243,7 @@
     if (e.target === host) return keepOpen();
     const { clientX: x, clientY: y } = e;
     pointer = { x, y };
-    if (selected && wordRect && inside(wordRect, x, y, PAD)) return keepOpen();
+    if (selected && onWord(x, y)) return keepOpen();
     armClose();
     if (resumeTimer) resumeLater(); // still on the move: maybe heading for the next word
     const video = videoAt(x, y);
