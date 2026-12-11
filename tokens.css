@@ -110,6 +110,8 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .menu button{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:6px;background:none;font-weight:400;text-align:left;white-space:nowrap}
 .menu svg{width:16px;height:16px;color:var(--sub)}
 .menu button:hover{background:var(--soft)}
+.menu:focus{outline:none}
+.menu .hint{margin-left:auto;padding-left:16px;color:var(--sub);font-size:12px}
 .menu .danger,.menu .danger svg{color:var(--bad)}
 .menu .danger:hover{background:var(--bad-bg)}
 .ib[aria-disabled=true]{opacity:.5;cursor:default}

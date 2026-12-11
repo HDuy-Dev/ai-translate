@@ -148,22 +148,23 @@
     };
     const outside = e => { if (!e.composedPath().includes(wrap)) close(false); }; // composedPath: works inside shadow roots too
     const entries = items.map(it => el('button', { type: 'button', role: 'menuitem', tabindex: '-1', class: it.danger ? 'danger' : '',
-      onclick: () => { if (!it.keepOpen) close(false); it.onSelect(); } }, icon(it.icon), it.label)); // keepOpen: toggles show their new state in place
-    const list = el('div', { class: 'menu', role: 'menu', 'aria-label': label, hidden: '', onkeydown: e => {
+      onclick: e => { if (!it.keepOpen) close(false); it.onSelect(e); } }, icon(it.icon), it.label)); // keepOpen: toggles show their new state in place
+    const list = el('div', { class: 'menu', role: 'menu', 'aria-label': label, tabindex: '-1', hidden: '', onkeydown: e => {
       const i = entries.indexOf(e.target.closest('[role=menuitem]'));
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
       else if (e.key === 'Tab') close(false);
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        entries[(i + (e.key === 'ArrowDown' ? 1 : -1) + entries.length) % entries.length].focus();
+        const n = entries.length, step = e.key === 'ArrowDown' ? 1 : -1;
+        entries[i < 0 ? (step > 0 ? 0 : n - 1) : (i + step + n) % n].focus();
       }
     } }, ...entries);
-    const btn = iconButton('dots', label, () => {
+    const btn = iconButton('dots', label, e => {
       if (!list.hidden) return close();
       list.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
       document.addEventListener('pointerdown', outside, true);
-      entries[0].focus();
+      (e.detail ? list : entries[0]).focus(); // a mouse click shows no focus ring on the first item; arrows still move from the list
     });
     btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('aria-expanded', 'false');

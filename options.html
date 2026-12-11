@@ -52,12 +52,12 @@
   select:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 40%,transparent);border-color:var(--c)}
   select[aria-invalid=true]{border-color:var(--bad)}
   #swap,#trSwap{margin-bottom:2px}
+  .sws .sw{width:100%;justify-content:space-between;font-size:13px}
   .panel .status{margin:12px 0 0}
   .status:empty{display:none}
 </style>
 <section class="panel" data-part="translate" aria-labelledby="trTitle">
   <h2 id="trTitle">Translate selection</h2>
-  <p class="sub">Select text on any page to translate it.</p>
   <div class="langs">
     <label>From<span class="pick"><select id="translateFrom" aria-describedby="translateStatus"></select></span></label>
     <span id="trSwap"></span>
@@ -65,14 +65,16 @@
   </div>
   <p id="translateStatus" class="small status" role="status"></p>
 </section>
-<section class="panel" data-part="video" aria-labelledby="viTitle">
-  <h2 id="viTitle">Video subtitles</h2>
-  <p class="sub">Rest the pointer on a word in a video's subtitles to see what it means.</p>
-  <button type="button" class="sw" id="videoHover" role="switch" aria-checked="true">Show meaning when hovering a word<span class="tr"></span></button>
+<section class="panel" data-part="translate" aria-labelledby="whenTitle">
+  <h2 id="whenTitle">Show a translation</h2>
+  <div class="sws">
+    <button type="button" class="sw" id="selectTranslate" role="switch" aria-checked="true">When I select text<span class="tr"></span></button>
+    <button type="button" class="sw" id="videoHover" role="switch" aria-checked="true">When I point at a word in video subtitles<span class="tr"></span></button>
+  </div>
 </section>
 <section class="panel" data-part="rewrite" aria-labelledby="wrTitle">
   <h2 id="wrTitle">Rewrite</h2>
-  <p class="sub">Type in your language, the target language or a mix. You get a casual and a polite version in the target language.</p>
+  <p class="sub">Get a casual and a polite version of what you type.</p>
   <div class="langs">
     <label>Write in<span class="pick"><select id="writeFrom" aria-describedby="writeStatus"></select></span></label>
     <span id="swap"></span>
@@ -80,31 +82,20 @@
   </div>
   <p id="writeStatus" class="small status" role="status"></p>
 </section>
-<section class="panel" data-part="history" aria-labelledby="hiTitle">
-  <h2 id="hiTitle">History</h2>
-  <p class="sub">Entries you haven't saved are deleted after this many days, here and in your Google sheet.</p>
-  <div class="langs">
-    <label>Keep for<span class="pick"><select id="historyDays" aria-describedby="historyStatus"></select></span></label>
-  </div>
-  <p id="historyStatus" class="small status" role="status"></p>
-</section>
 <section class="panel" data-part="key" aria-labelledby="keyTitle">
   <div class="head">
     <h2 id="keyTitle">AI models</h2>
     <span id="infoSlot"></span>
     <div class="tip" id="tip" role="dialog" aria-label="About AI models" hidden>
-      <p>A key lets AI do the jobs Google Translate can't:</p>
+      <p>A free key adds:</p>
       <ul>
-        <li>Translate a selection using the text around it</li>
-        <li>Rewrite your sentences, casual and polite</li>
-        <li>Fix typos before translating</li>
-        <li>Make review exercises</li>
+        <li>Translation that reads the text around it</li>
+        <li>Rewrite and typo fixes</li>
+        <li>Review exercises</li>
       </ul>
-      <p>Quick translation works without a key.</p>
-      <p class="small">Both keys are free. When one service is busy or out of quota, the other answers. Keys stay in this browser and go only to their own service.</p>
+      <p class="small">Keys stay in this browser. If one service is busy, the other answers.</p>
     </div>
   </div>
-  <p class="small" id="keyCount"></p>
   <div class="nudge" id="nudge" role="note" hidden>
     <span id="nudgeIcon"></span>
     <div><b id="nudgeTitle"></b><span id="nudgeText"></span><br><button type="button" class="btn s m" id="nudgeBtn"></button></div>
@@ -153,7 +144,13 @@
       <p class="status"></p>
     </div>
   </div>
-  <p class="small" style="margin:10px 0 0">Services are tried top to bottom. You don't pick models: add keys and the extension picks.</p>
+</section>
+<section class="panel" data-part="history" aria-labelledby="hiTitle">
+  <h2 id="hiTitle">History</h2>
+  <div class="langs">
+    <label>Delete unsaved entries after<span class="pick"><select id="historyDays" aria-describedby="historyStatus"></select></span></label>
+  </div>
+  <p id="historyStatus" class="small status" role="status"></p>
 </section>
 <section class="panel" data-part="sync" id="syncPanel" aria-label="Google sync"></section>
 <p id="version" class="small" style="margin:12px 0 0;text-align:center"></p>

@@ -331,8 +331,12 @@ window.addEventListener('mousedown', e => {
   if (selected) hide('click');
 }, true);
 
+let selectOn = true;
+chrome.storage.local.get('selectTranslate').then(o => { selectOn = o.selectTranslate !== false; }).catch(() => {});
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.selectTranslate) selectOn = c.selectTranslate.newValue !== false; });
+
 window.addEventListener('mouseup', e => {
-  if (e.target === host || e.button !== 0) return;
+  if (!selectOn || e.target === host || e.button !== 0) return;
   if (downInside) { downInside = false; return; } // drag that started in the bubble
   const origin = e.composedPath()[0];
   setTimeout(() => { // wait for selection to settle

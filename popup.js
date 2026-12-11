@@ -122,14 +122,19 @@ const clearButton = iconButton('x', 'Clear and start over', async () => {
 $('clear').append(clearButton);
 $('gear').append(iconButton('x', 'Close settings', () => { openSettings(false); toolsButton.focus(); }));
 // Rarely used header controls live in one ⋯ menu; their labels are redrawn as state changes.
+// Speed row: clicking a segment picks it; clicking elsewhere on the row (or Enter) switches to the other speed.
 const tools = menuButton('More', [
-  { label: '', icon: 'volume', keepOpen: true, onSelect: () => { rate = rate === 1 ? 0.75 : 1; chrome.storage.local.set({ rate }); drawSpeed(); } },
+  { label: '', icon: 'volume', keepOpen: true, onSelect: e => {
+    const picked = e.target.closest('[data-rate]');
+    rate = picked ? +picked.dataset.rate : rate === 1 ? 0.75 : 1;
+    chrome.storage.local.set({ rate });
+    drawSpeed();
+  } },
   { label: '', icon: 'cloudOff', onSelect: () => toggleSync() },
   { label: 'Settings', icon: 'settings', onSelect: () => openSettings(true) },
 ]);
 const toolsButton = tools.querySelector('.ib');
 const [speedItem, syncItem] = tools.querySelectorAll('[role=menuitem]');
-tools.querySelector('.menu').append(el('div', { class: 'ver' }, `Version ${chrome.runtime.getManifest().version}`));
 $('tools').append(tools);
 
 // #saveNote: the remove ask and save errors; #saveStatus (an empty live region in the page): the first-save note.
@@ -433,15 +438,17 @@ async function loadSheet() {
 }
 
 function drawSpeed() {
-  speedItem.replaceChildren(icon('volume'), `Reading speed: ${rate}x`);
+  speedItem.replaceChildren(icon('volume'), 'Reading speed', el('span', { class: 'seg', 'aria-hidden': 'true' },
+    ...[1, 0.75].map(r => el('span', { class: r === rate ? 'on' : '', 'data-rate': r }, `${r}×`))));
+  speedItem.setAttribute('aria-label', `Reading speed: ${rate}x. Press to change.`);
 }
 
-// Sync state shows as a dot on ⋯ (blue = history syncs to the user's Google Sheet, orange = rows waiting) and in the menu item.
+// Sync state shows in the menu item; a dot on ⋯ only when something needs attention (rows waiting).
 mountSync($('syncPanel'), (sheet, waiting) => {
-  const label = waiting ? `${waiting} entries not synced` : sheet ? 'Synced with Google' : 'Not synced';
-  $('tools').className = waiting ? 'wait' : sheet ? 'on' : '';
-  syncItem.replaceChildren(icon(sheet ? 'cloud' : 'cloudOff'), `Sync: ${label}`);
-  toolsButton.setAttribute('aria-label', `More: ${label}`);
+  const label = waiting ? `${waiting} not synced` : sheet ? 'On' : 'Off';
+  $('tools').className = waiting ? 'wait' : '';
+  syncItem.replaceChildren(icon(sheet ? 'cloud' : 'cloudOff'), 'Google sync', el('span', { class: 'hint' }, label));
+  toolsButton.setAttribute('aria-label', `More. Google sync: ${label}`);
   toolsButton.title = 'More';
 });
 function toggleSync(open = $('syncWrap').hidden) {

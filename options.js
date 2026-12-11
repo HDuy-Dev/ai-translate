@@ -87,13 +87,12 @@ function keyRow(row, storeKey, provider, onSaved) {
 const drawNudge = () => {
   if (keyRows.length < 2) return; // rows still being made
   const on = keyRows.filter(r => r.has()), off = keyRows.filter(r => !r.has());
-  $('keyCount').textContent = on.length ? `${on.length} of ${keyRows.length} services connected` : 'No service connected yet';
   $('nudge').hidden = !off.length;
   if (!off.length) return;
   $('nudgeTitle').textContent = on.length ? 'Add a backup key' : 'Add a free key to use AI';
   $('nudgeText').textContent = on.length
-    ? `Only ${on[0].name} is connected. At busy hours it often says it's overloaded, and AI features stop. A second free key keeps them working.`
-    : `Without one, only quick translation works. ${off[0].name} takes a minute to set up.`;
+    ? `Keeps AI working when ${on[0].name} is busy.`
+    : 'Takes a minute. Without one, only Google Translate works.';
   $('nudgeBtn').textContent = `Add ${off[0].name} key`;
   $('nudgeBtn').onclick = off[0].open;
 };
@@ -101,6 +100,8 @@ $('nudgeIcon').append(icon('alert'));
 const keyRows = [];
 keyRows.push(keyRow($('gemini'), 'apiKey', 'gemini', drawNudge), keyRow($('groq'), 'groqKey', 'groq', drawNudge));
 drawNudge();
+// No key yet: setting one up is the most useful thing on this page, so its panel goes first (only on load, so it never jumps).
+chrome.storage.local.get(['apiKey', 'groqKey']).then(o => { if (!o.apiKey && !o.groqKey) $('trTitle').parentElement.before($('keyTitle').closest('section')); });
 
 // Info toggletip: click opens, Esc or a click outside closes, focus goes back to the button.
 const tip = $('tip');
@@ -161,13 +162,15 @@ daysSel.onchange = async () => {
   fade($('historyStatus'), true);
 };
 
-const videoSwitch = $('videoHover');
-chrome.storage.local.get('videoHover').then(o => videoSwitch.setAttribute('aria-checked', o.videoHover !== false));
-videoSwitch.onclick = () => {
-  const on = videoSwitch.getAttribute('aria-checked') !== 'true';
-  videoSwitch.setAttribute('aria-checked', on);
-  chrome.storage.local.set({ videoHover: on });
-};
+for (const key of ['videoHover', 'selectTranslate']) {
+  const sw = $(key);
+  chrome.storage.local.get(key).then(o => sw.setAttribute('aria-checked', o[key] !== false));
+  sw.onclick = () => {
+    const on = sw.getAttribute('aria-checked') !== 'true';
+    sw.setAttribute('aria-checked', on);
+    chrome.storage.local.set({ [key]: on });
+  };
+}
 
 // Settings can arrive from the Google sheet (another device) while this page is open.
 chrome.storage.onChanged.addListener((c, area) => {
