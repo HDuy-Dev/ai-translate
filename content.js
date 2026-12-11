@@ -9,12 +9,32 @@ style.textContent = `:where(.card){background:Canvas;color:CanvasText;border:1px
 .card{position:absolute;z-index:2147483647;display:flex;flex-direction:column;
   width:min(320px,calc(100vw - 16px));max-height:min(420px,80vh);box-shadow:var(--shadow-lg)}
 .card.wide{width:min(480px,calc(100vw - 16px))}
-.body{overflow:auto;padding:12px 14px 10px;min-height:0}
+/* focus ring only for keyboard users: some pages make Chrome show it after a mouse click */
+.card:not(.kb) button:focus-visible{box-shadow:none!important}
+.body{overflow:auto;padding:8px 14px 10px;min-height:0}
+/* top row: language picker, Save in the corner; icons share the footer's right edge */
+.top{display:flex;align-items:center;gap:6px;padding:8px 6px 0 14px}
+.top .ib{margin-left:auto}
+/* text rows: each speaker sits on its text's first line */
+.body .row{margin-right:-8px}
+.body .src-row .grow{padding-top:6px}
+.body .tr-row .main{margin-top:0;padding-top:5px}
 .foot{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 4px 14px;border-top:1px solid var(--line)}
-.head{display:flex;align-items:center;gap:6px;padding:0 14px 10px}
-.langbtn{display:inline-flex;align-items:center;gap:2px;margin-top:6px;padding:2px 4px 2px 0;border:0;border-radius:4px;background:none;color:var(--sub);font-size:11px;font-weight:400}
-.langbtn:hover{color:var(--text)}
-.langbtn svg{width:12px;height:12px;transform:rotate(90deg);transition:transform .15s}
+.head{display:flex;align-items:center;gap:6px;padding:8px 14px 0}
+/* language line: plain text, the target language in the accent colour */
+.langbtn{display:inline-flex;align-items:center;gap:2px;min-width:0;max-width:75%;height:28px;padding:0 4px 0 0;border:0;border-radius:4px;background:none;color:var(--sub);font-size:13px;font-weight:400}
+.langbtn span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* the AI's note: boxed and set apart so it never reads as part of the translation */
+.note{margin-top:8px;padding:6px 10px;border-left:2px solid var(--chat);border-radius:0 6px 6px 0;background:var(--ctint);color:var(--sub);font-size:12px;line-height:1.5}
+/* subtitle word → its sentence: a quiet accent link, not a full button */
+.sentbtn{display:inline-flex;align-items:center;gap:2px;height:28px;margin:6px 0 -4px;padding:0;border:0;background:none;color:var(--chat);font-size:12px;font-weight:600}
+.sentbtn svg{width:14px;height:14px}
+.sentbtn:hover{text-decoration:underline;text-underline-offset:3px}
+.langbtn .to{color:var(--chat);font-weight:600}
+.langbtn:hover .to{text-decoration:underline;text-underline-offset:3px}
+.sw[aria-checked=true] .tr{background:var(--chat)}
+.sw[aria-checked=true] .tr::after{background:#fff}
+.langbtn svg{flex:none;width:14px;height:14px;color:var(--sub);transform:rotate(90deg);transition:transform .15s}
 .langbtn[aria-expanded=true] svg{transform:rotate(-90deg)}
 .lang,.key input{flex:1;min-width:0;height:28px;padding:0 6px;border:1px solid var(--field);border-radius:6px;background:var(--bg);color:var(--text);font:12px var(--sans)}
 .lang:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent);border-color:var(--ring)}
@@ -49,7 +69,8 @@ const fromSel = el('select', { class: 'lang', 'aria-label': 'Translate from' }, 
 const toSel = el('select', { class: 'lang', 'aria-label': 'Translate to' }, ...langOptions());
 // Language picker stays folded under the result's language line until that line is clicked.
 const head = el('div', { class: 'head', id: 'langs', hidden: '' }, fromSel, el('span', { class: 'small', 'aria-hidden': 'true' }, '→'), toSel);
-const box = el('div', { class: 'card', role: 'dialog', 'aria-label': 'Translation' }, body, head, el('div', { class: 'foot' }, toggle, el('span', {}, speed, gear)));
+const topRow = el('div', { class: 'top', hidden: '' });
+const box = el('div', { class: 'card', role: 'dialog', 'aria-label': 'Translation' }, topRow, head, body, el('div', { class: 'foot' }, toggle, el('span', {}, speed, gear)));
 
 let selected = null; // { text, context, title, rect } in page coordinates
 let seq = 0;
@@ -165,31 +186,37 @@ function showResult(r, save) {
     place();
   } }, 'Show more');
   nodes.push(
-    el('div', { class: 'row' }, el('div', { class: 'grow' }, source, more || null, ipa), speakButton(() => text, 'Read the original aloud', r.from)),
-    el('div', { class: 'row' },
+    el('div', { class: 'row src-row' }, el('div', { class: 'grow' }, source, more || null, ipa), speakButton(() => text, 'Read the original aloud', r.from)),
+    el('div', { class: 'row tr-row' },
       el('div', { class: 'grow main' + (plain.trim().split(/\s+/).length > 3 ? ' sentence' : ''), lang: r.to },
         ...(f ? f.blocks.map(b => el('div', { class: b.li ? 'blk li' : 'blk' }, ...b.parts.map(([t, bold]) => bold ? el('b', {}, t) : t))) : [plain])),
-      speakButton(translation, 'Read the translation aloud', r.to), copyButton(translation, 'Copy translation'), save));
+      copyButton(translation, 'Copy translation'), speakButton(translation, 'Read the translation aloud', r.to)));
   for (const { pos, terms } of r.dict || []) nodes.push(el('div', { class: 'sub' }, el('span', { class: 'pill' }, pos), terms.join(', ')));
-  if (r.note) nodes.push(el('div', { class: 'sub' }, r.note));
+  if (r.note) nodes.push(el('div', { class: 'note' }, r.note));
   if (r.fallback) {
     const needsKey = r.fallback.kind === 'nokey' || r.fallback.kind === 'badkey';
     nodes.push(el('div', { class: 'warn', role: 'alert' }, 'Not translated in context. ' + errorText(r.fallback), needsKey && keyForm()));
   }
   // Which languages, and whether the source was detected, so a surprise (text already in the target) is plain to see.
-  const langLine = el('button', { type: 'button', class: 'langbtn', 'aria-controls': 'langs', 'aria-expanded': !head.hidden, title: 'Change languages',
+  const pair = `${langName(r.from)} → ${langName(r.to)}`;
+  const pairLabel = el('span', {}, `${langName(r.from)} → `, el('b', { class: 'to' }, langName(r.to)));
+  // "(detected)" only in the tooltip: the button stays one short line.
+  const langLine = el('button', { type: 'button', class: 'langbtn', 'aria-controls': 'langs', 'aria-expanded': !head.hidden,
+    title: `Change languages (${r.detected ? langName(r.from) + ' detected' : pair})`,
     onclick: () => {
       head.hidden = !head.hidden;
       langLine.setAttribute('aria-expanded', !head.hidden);
       if (!head.hidden) fromSel.focus();
       place();
-    } }, `${r.via} · ${langName(r.from)}${r.detected ? ' (detected)' : ''} → ${langName(r.to)}`, icon('chevron'));
-  nodes.push(langLine);
+    } }, pairLabel, icon('chevron'));
+  // Save keeps the original and its meaning together, so it sits on the card, not on one line.
+  topRow.replaceChildren(langLine, save || '');
+  topRow.hidden = false;
   const { sentence } = selected;
-  if (sentence && sentence !== text) nodes.push(el('button', { type: 'button', class: 'btn', onclick: () => {
+  if (sentence && sentence !== text) nodes.push(el('button', { type: 'button', class: 'sentbtn', onclick: () => {
     Object.assign(selected, { text: sentence, blocks: [{ text: sentence, li: false, bold: [] }] });
     run();
-  } }, 'Translate sentence'));
+  } }, 'Translate the whole sentence', icon('chevron')));
   show(...nodes);
 }
 
@@ -200,6 +227,7 @@ async function run() {
   if (!selected) return;
   const id = ++seq;
   toggle.setAttribute('aria-checked', effectiveMode() === 'context');
+  topRow.hidden = true; // the old result's languages and Save until the new one lands
   show(el('div', { class: 'sk', style: 'width:40%' }), el('div', { class: 'sk', style: 'width:85%;height:18px' }), el('div', { class: 'sk', style: 'width:60%' }));
   try {
     const { blocks, context, title } = selected;
@@ -325,6 +353,8 @@ host.addEventListener('mousedown', () => { downInside = true; });
 for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup']) host.addEventListener(type, e => e.stopPropagation());
 
 // Capture on window: pages that stopPropagation() cannot hide these from us.
+window.addEventListener('keydown', () => box.classList.add('kb'), true);
+window.addEventListener('pointerdown', () => box.classList.remove('kb'), true);
 window.addEventListener('mousedown', e => {
   if (e.target === host) return;
   downInside = false;

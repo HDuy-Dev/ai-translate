@@ -3,9 +3,9 @@ import { C, T, out, sans, spring } from "../theme";
 import { Icon } from "../ui";
 
 const CARDS = [
-  { icon: "zap", title: "Quick translate", sub: "Works instantly, no key needed", c: T.chat },
-  { icon: "key", title: "Gemini", sub: "Free key, AI in context", c: T.org },
-  { icon: "check", title: "Groq backup", sub: "Busy or out of quota? Auto-switch", c: T.sheet },
+  { icon: "zap", title: "Instant", sub: "Translate right away, no setup", c: T.chat },
+  { icon: "key", title: "Smart AI", sub: "Free AI key, meaning that fits", c: T.org },
+  { icon: "check", title: "Private", sub: "No ads, no tracking, no servers of ours", c: T.sheet },
 ];
 
 export const Free: React.FC = () => {

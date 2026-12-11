@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Selection card redesign: options</title>
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+@font-face{font-family:'HT Sans';src:url(../../fonts/jakarta-latin-400.woff2) format('woff2');font-weight:400}
+@font-face{font-family:'HT Sans';src:url(../../fonts/jakarta-vietnamese-400.woff2) format('woff2');font-weight:400;unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+1EA0-1EF9}
+@font-face{font-family:'HT Sans';src:url(../../fonts/jakarta-latin-500.woff2) format('woff2');font-weight:500 700}
+@font-face{font-family:'HT Sans';src:url(../../fonts/jakarta-vietnamese-500.woff2) format('woff2');font-weight:500 700;unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+1EA0-1EF9}
+@font-face{font-family:'HT IPA';src:url(../../fonts/charis-latin-400.woff2) format('woff2')}
+@font-face{font-family:'HT IPA';src:url(../../fonts/charis-latin-ext-400.woff2) format('woff2')}
+body{margin:0;padding:32px 40px 60px;background:#f6f7fb;font:14px/1.5 var(--sans);color:var(--text)}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.02em}
+.lead{color:var(--sub);margin:0 0 28px;max-width:760px}
+.grid{display:grid;grid-template-columns:repeat(4,340px);gap:28px;align-items:start}
+.colh{font-weight:600;font-size:15px;margin:0 0 2px}
+.cold{color:var(--sub);font-size:12.5px;margin:0 0 14px;min-height:56px}
+.state{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--sub);margin:18px 0 8px}
+.page{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 10px 18px;font-size:15px;color:#3f3f46}
+.page mark{background:#c7d7fb;color:inherit;border-radius:2px}
+.c{position:relative;margin-top:10px;width:320px;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);font-size:14px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{min-width:30px;height:30px}
+.ipa{font-size:13px}
+
+/* ---------- current ---------- */
+.cur .b{padding:12px 14px 10px}
+.cur .src{color:var(--sub);font-size:13px}
+.cur .tr{font-size:15px;font-weight:500;color:var(--ink)}
+.cur .via{color:var(--sub);font-size:11px;margin-top:6px}
+.cur .ft{display:flex;justify-content:space-between;align-items:center;padding:4px 6px 4px 14px;border-top:1px solid var(--line)}
+.cur .ring{box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent);border:1px solid var(--ring)}
+
+/* ---------- A: refined ---------- */
+.a .meta{display:flex;align-items:center;gap:6px;padding:10px 10px 0 14px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:12px;font-weight:500;color:var(--text)}
+.chip svg.i{width:12px;height:12px;color:var(--sub);transform:rotate(90deg)}
+.a .via{font-size:11.5px;color:var(--sub)}
+.a .b{padding:8px 14px 4px}
+.a .src{display:flex;gap:4px;align-items:flex-start;color:var(--sub);font-size:13px}
+.a .src .ib{height:24px;min-width:24px;margin-top:-2px}
+.a .tr{font-size:17px;font-weight:600;line-height:1.4;letter-spacing:-.01em;color:var(--ink);margin-top:8px}
+.a .acts{display:flex;gap:2px;margin:6px 0 2px -8px}
+.a .acts .ib{color:var(--sub)}
+.note{display:flex;gap:8px;margin:8px 0 6px;padding:8px 10px;border-radius:8px;background:var(--ctint);color:#1e3a8a;font-size:12.5px;line-height:1.45}
+.note svg.i{width:14px;height:14px;margin-top:2px;color:var(--chat)}
+.a .ft{display:flex;justify-content:space-between;align-items:center;padding:6px 6px 6px 10px;border-top:1px solid var(--line)}
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--soft)}
+.seg span{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:6px;font-size:12px;font-weight:500;color:var(--sub)}
+.seg span.on{background:var(--bg);color:var(--text);box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.seg span.on.ai{color:var(--chat)}
+.seg svg.i{width:13px;height:13px}
+.rate{font-size:12px;font-weight:600;color:var(--sub)}
+
+/* ---------- B: mode tabs + action bar ---------- */
+.b2 .tabs{display:grid;grid-template-columns:1fr 1fr;margin:8px 8px 0;padding:3px;border-radius:9px;background:var(--soft)}
+.b2 .tabs span{display:flex;align-items:center;justify-content:center;gap:5px;height:28px;border-radius:7px;font-size:12.5px;font-weight:500;color:var(--sub)}
+.b2 .tabs span.on{background:var(--bg);color:var(--text);box-shadow:var(--shadow),0 0 0 1px var(--line)}
+.b2 .tabs span.on.ai{color:var(--chat)}
+.b2 .b{padding:12px 14px 6px}
+.b2 .lng{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--sub)}
+.b2 .lng b{font-weight:500;color:var(--text)}
+.b2 .src{color:var(--sub);font-size:13px;margin-top:6px}
+.b2 .tr{font-size:17px;font-weight:600;line-height:1.4;color:var(--ink);margin-top:6px;letter-spacing:-.01em}
+.b2 .bar{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 10px;border-top:1px solid var(--line)}
+.pbtn{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-size:12px;font-weight:500;color:var(--text);box-shadow:var(--shadow)}
+.pbtn.main{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.pbtn .x{padding-left:7px;margin-left:2px;border-left:1px solid color-mix(in srgb,currentColor 30%,transparent);font-weight:600}
+.b2 .bar .sp{flex:1}
+
+/* ---------- C: accent ---------- */
+.cc{border-left:4px solid var(--chat)}
+.cc.ai{border-left-color:#7c3aed}
+.cc .top{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 0 14px;font-size:12px;color:var(--sub)}
+.cc .top b{font-weight:600;color:var(--text)}
+.cc .top .ib svg.i{width:14px;height:14px}
+.cc .b{padding:4px 12px 10px 14px}
+.cc .src{display:flex;align-items:flex-start;gap:4px;color:var(--sub);font-size:13px}
+.cc .src .ib{height:24px;min-width:24px;margin-top:-2px}
+.cc .blk{position:relative;margin-top:8px;padding:10px 12px 8px;border-radius:10px;background:var(--ctint)}
+.cc.ai .blk{background:#f5f3ff}
+.cc .tr{font-size:17px;font-weight:600;line-height:1.4;color:var(--ink);letter-spacing:-.01em}
+.cc .acts{display:flex;gap:0;margin:4px 0 0 -8px}
+.cc .acts .ib{color:#3f3f46}
+.cc .acts .ib:hover{background:#fff}
+.cc .why{margin-top:8px;padding-left:10px;border-left:2px solid #c4b5fd;font-size:12.5px;color:#52525b}
+.cc .ft{display:flex;justify-content:space-between;align-items:center;padding:6px 6px 6px 12px;border-top:1px solid var(--line)}
+.aichip{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--sub)}
+.aichip.on{border-color:transparent;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff}
+.aichip svg.i{width:13px;height:13px}
+</style>
+</head>
+<body>
+<h1>Selection card: 3 redesign options</h1>
+<p class="lead">Same content and features as today (listen, copy, save, languages, In context, reading speed, settings). Width stays 320px. Each option is shown in Quick mode and in In context mode. Light theme only in this mockup.</p>
+
+<div class="grid">
+  <!-- CURRENT -->
+  <section>
+    <p class="colh">Current</p>
+    <p class="cold">For comparison. Weak hierarchy, translation squeezed by 3 icons, emoji switch, speed control looks like a second speaker, focus ring shows on open.</p>
+    <div class="state">Quick</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c cur"><div class="b">
+        <div class="row"><div class="grow src">I get too many ads for Grammarly.</div><span class="ib p ring" data-i="volume"></span></div>
+        <div class="row" style="margin-top:4px"><div class="grow tr">Tôi nhận được quá nhiều quảng cáo cho Grammarly.</div><span class="ib p" data-i="volume"></span><span class="ib" data-i="copy"></span><span class="ib" data-i="bookmark"></span></div>
+        <div class="via">Google Translate · English → Vietnamese ⌄</div></div>
+        <div class="ft"><span class="sw"><span>✨ In context</span><span class="tr" style="width:32px;height:18px;border-radius:9px;background:var(--off);display:inline-block"></span></span><span><span class="ib" data-i="volume" data-t="1x"></span><span class="ib" data-i="settings"></span></span></div>
+      </div></div>
+  </section>
+
+  <!-- A -->
+  <section>
+    <p class="colh">A · Refined</p>
+    <p class="cold">Closest to today, cleaner. Language chip on top, big translation with its own action row, Quick / In context segmented control, speed as plain “1×”. AI note in a soft blue box.</p>
+    <div class="state">Quick</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c a">
+        <div class="meta"><span class="chip">English → Vietnamese<svg class="i" data-p="chevron"></svg></span><span class="via">Google</span></div>
+        <div class="b">
+          <div class="src"><span class="grow">I get too many ads for Grammarly.</span><span class="ib" data-i="volume"></span></div>
+          <div class="tr">Tôi nhận được quá nhiều quảng cáo cho Grammarly.</div>
+          <div class="acts"><span class="ib" data-i="volume"></span><span class="ib" data-i="copy"></span><span class="ib" data-i="bookmark"></span></div>
+        </div>
+        <div class="ft"><span class="seg"><span class="on">Quick</span><span><svg class="i" data-p="sparkle"></svg>In context</span></span><span style="display:flex;align-items:center"><span class="ib rate">1×</span><span class="ib" data-i="settings"></span></span></div>
+      </div></div>
+    <div class="state">In context</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c a">
+        <div class="meta"><span class="chip">English → Vietnamese<svg class="i" data-p="chevron"></svg></span><span class="via">AI</span></div>
+        <div class="b">
+          <div class="src"><span class="grow">I get too many ads for Grammarly.</span><span class="ib" data-i="volume"></span></div>
+          <div class="tr">Tôi cứ bị hiện quá nhiều quảng cáo Grammarly.</div>
+          <div class="note"><svg class="i" data-p="sparkle"></svg><span>Ở đây: người viết than phiền vì liên tục thấy quảng cáo của Grammarly.</span></div>
+          <div class="acts"><span class="ib" data-i="volume"></span><span class="ib" data-i="copy"></span><span class="ib" data-i="bookmark"></span></div>
+        </div>
+        <div class="ft"><span class="seg"><span>Quick</span><span class="on ai"><svg class="i" data-p="sparkle"></svg>In context</span></span><span style="display:flex;align-items:center"><span class="ib rate">1×</span><span class="ib" data-i="settings"></span></span></div>
+      </div></div>
+  </section>
+
+  <!-- B -->
+  <section>
+    <p class="colh">B · Mode tabs + action bar</p>
+    <p class="cold">Mode is the first choice, as tabs on top. Content gets the full width. A bottom bar with labelled buttons: Listen (with speed attached), Copy, Save. Easiest to learn.</p>
+    <div class="state">Quick</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c b2">
+        <div class="tabs"><span class="on">Translate</span><span><svg class="i" data-p="sparkle"></svg>In context</span></div>
+        <div class="b">
+          <div class="lng"><span><b>English</b> → <b>Vietnamese</b> ⌄</span><span>Google</span></div>
+          <div class="src">I get too many ads for Grammarly.</div>
+          <div class="tr">Tôi nhận được quá nhiều quảng cáo cho Grammarly.</div>
+        </div>
+        <div class="bar"><span class="pbtn main"><svg class="i" data-p="volume"></svg>Listen<span class="x">1×</span></span><span class="pbtn"><svg class="i" data-p="copy"></svg>Copy</span><span class="pbtn"><svg class="i" data-p="bookmark"></svg>Save</span><span class="sp"></span><span class="ib" data-i="settings"></span></div>
+      </div></div>
+    <div class="state">In context</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c b2">
+        <div class="tabs"><span>Translate</span><span class="on ai"><svg class="i" data-p="sparkle"></svg>In context</span></div>
+        <div class="b">
+          <div class="lng"><span><b>English</b> → <b>Vietnamese</b> ⌄</span><span>AI</span></div>
+          <div class="src">I get too many ads for Grammarly.</div>
+          <div class="tr">Tôi cứ bị hiện quá nhiều quảng cáo Grammarly.</div>
+          <div class="note"><svg class="i" data-p="sparkle"></svg><span>Ở đây: người viết than phiền vì liên tục thấy quảng cáo của Grammarly.</span></div>
+        </div>
+        <div class="bar"><span class="pbtn main"><svg class="i" data-p="volume"></svg>Listen<span class="x">1×</span></span><span class="pbtn"><svg class="i" data-p="copy"></svg>Copy</span><span class="pbtn"><svg class="i" data-p="bookmark"></svg>Save</span><span class="sp"></span><span class="ib" data-i="settings"></span></div>
+      </div></div>
+  </section>
+
+  <!-- C -->
+  <section>
+    <p class="colh">C · Bold accent</p>
+    <p class="cold">Most eye-catching. Colour edge shows the mode (blue Quick, violet AI). Translation sits in a tinted block with its actions. Gradient “AI” chip turns In context on. Swap languages in one tap.</p>
+    <div class="state">Quick</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c cc">
+        <div class="top"><span><b>English</b> → <b>Vietnamese</b> · Google</span><span><span class="ib" data-i="swap"></span></span></div>
+        <div class="b">
+          <div class="src"><span class="grow">I get too many ads for Grammarly.</span><span class="ib" data-i="volume"></span></div>
+          <div class="blk"><div class="tr">Tôi nhận được quá nhiều quảng cáo cho Grammarly.</div>
+            <div class="acts"><span class="ib" data-i="volume"></span><span class="ib" data-i="copy"></span><span class="ib" data-i="bookmark"></span></div></div>
+        </div>
+        <div class="ft"><span class="aichip"><svg class="i" data-p="sparkle"></svg>AI in context</span><span style="display:flex;align-items:center"><span class="ib rate">1×</span><span class="ib" data-i="settings"></span></span></div>
+      </div></div>
+    <div class="state">In context</div>
+    <div class="page"><mark>I get too many ads for Grammarly.</mark>
+      <div class="c cc ai">
+        <div class="top"><span><b>English</b> → <b>Vietnamese</b> · AI</span><span><span class="ib" data-i="swap"></span></span></div>
+        <div class="b">
+          <div class="src"><span class="grow">I get too many ads for Grammarly.</span><span class="ib" data-i="volume"></span></div>
+          <div class="blk"><div class="tr">Tôi cứ bị hiện quá nhiều quảng cáo Grammarly.</div>
+            <div class="why">Ở đây: người viết than phiền vì liên tục thấy quảng cáo của Grammarly.</div>
+            <div class="acts"><span class="ib" data-i="volume"></span><span class="ib" data-i="copy"></span><span class="ib" data-i="bookmark"></span></div></div>
+        </div>
+        <div class="ft"><span class="aichip on"><svg class="i" data-p="sparkle"></svg>AI in context</span><span style="display:flex;align-items:center"><span class="ib rate">1×</span><span class="ib" data-i="settings"></span></span></div>
+      </div></div>
+  </section>
+</div>
+
+<script>
+// Same Lucide-style paths as ui.js.
+const P = {
+  volume: 'M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  bookmark: 'm19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
+  settings: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0M16 4v4M8 10v4M18 16v4',
+  chevron: 'm9 6 6 6-6 6',
+  swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 3v4M17 5h4',
+};
+const svg = p => `<svg class="i" viewBox="0 0 24 24"><path d="${P[p]}"/></svg>`;
+document.querySelectorAll('svg[data-p]').forEach(s => s.outerHTML = svg(s.dataset.p));
+document.querySelectorAll('[data-i]').forEach(b => b.innerHTML = svg(b.dataset.i) + (b.dataset.t || ''));
+</script>
+</body>
+</html>

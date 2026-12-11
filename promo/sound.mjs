@@ -11,7 +11,7 @@ const TOTAL_FRAMES = Function(`return ${readFileSync(new URL("src/Main.tsx", imp
 const LEN = Math.ceil((TOTAL_FRAMES / FPS) * SR);
 const sec = (frame) => frame / FPS;
 // Scene starts (frames): each scene begins 15 frames before the previous one ends (transition overlap).
-const S = { hook: 0, select: 90, langs: 285, rewrite: 390, review: 585, sync: 720, free: 870, outro: 975 };
+const S = { hook: 0, select: 90, video: 285, langs: 450, rewrite: 555, review: 750, sync: 885, free: 1035, outro: 1140 };
 const DROP = sec(S.select), OUTRO = sec(S.outro);
 
 let seed = 7;
@@ -144,6 +144,8 @@ pop(at("select", 74), 79, 1.1);
 bell(at("select", 88), 88);
 // The card flips through 5 more target languages (FLIP_AT / FLIP_EVERY in Select.tsx).
 for (let i = 0; i < 5; i++) pop(at("select", 110 + i * 18), [81, 83, 86, 88, 91][i], 0.7);
+// Video: pointer rests on a subtitle word, the video pauses, the card pops (PAUSE_AT / CARD_AT in Video.tsx).
+click(at("video", 88)); pop(at("video", 94), 79, 1.1); bell(at("video", 108), 88); pluck(at("video", 128), 84, 0.8, sfx);
 // Langs: 16 tiles in a quick pentatonic run (TILE_AT / TILE_EVERY), then the highlight hops.
 for (let i = 0; i < 16; i++) pluck(at("langs", 16 + i * 3), [72, 74, 76, 79, 81][i % 5] + 12 * Math.floor(i / 5) - 12, 0.6, sfx);
 [68, 80, 92, 104].forEach((f, i) => pop(at("langs", f), [79, 84, 81, 86][i], 0.8));

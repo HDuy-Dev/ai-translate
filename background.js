@@ -36,7 +36,7 @@ Write it as a skilled native translator would, not word for word: natural, fluen
 - You may reorder and rephrase sentences for natural flow, but keep every meaning and add none.` : ''}
 - sourceLang: BCP-47 code of the language <selected> is mostly in (such as "en", "ja", "zh-CN").
 - translation: <selected> in ${en(to)}. If <selected> is already in ${en(to)}, translate it into ${en(back)} instead.
-- ipa: if <selected> is a word or short phrase, how to say it: IPA for English, a common romanization for a language not written in Latin script; otherwise empty.
+- ipa: how to say <selected> itself, the original in its own language (never the translation): IPA if <selected> is English, a common romanization if it is in a language not written in Latin script; otherwise empty. Also empty when <selected> is longer than one sentence.
 - note: if <selected> is a word or short phrase, one sentence on what it means in this context, in the language of translation; otherwise empty.${typed ? `
 - corrected: the whole of <selected>, every word kept in order, with its typing slips fixed, in its own language. Slips are usually a key next to the right one, a missing, extra or swapped letter, or a word cut short (like "u" or "shr"). Read the sentence as a whole and pick the everyday words that make it make sense; do not read an odd word as an acronym, name or jargon unless the rest of the sentence clearly calls for it. If nothing needs fixing, <selected> unchanged. Translate this corrected text, not the slips.` : ''}`;
 }
@@ -70,8 +70,10 @@ In a rewrite: fixed is "chat", correct is false, why is empty and phrases is emp
 
 const str = { type: 'STRING' };
 const obj = (properties, required) => ({ type: 'OBJECT', properties, required });
-const CONTEXT_SCHEMA = obj({ sourceLang: str, translation: str, ipa: str, note: str }, ['sourceLang', 'translation']);
-const TYPED_SCHEMA = obj({ ...CONTEXT_SCHEMA.properties, corrected: str }, ['sourceLang', 'translation', 'corrected']);
+// ipa and note are required keys (models drop optional ones) but may be empty; ipa comes before translation so it is read off the original.
+// Gemini orders keys alphabetically unless told otherwise.
+const CONTEXT_SCHEMA = { ...obj({ sourceLang: str, ipa: str, translation: str, note: str }, ['sourceLang', 'ipa', 'translation', 'note']), propertyOrdering: ['sourceLang', 'ipa', 'translation', 'note'] };
+const TYPED_SCHEMA = { ...obj({ ...CONTEXT_SCHEMA.properties, corrected: str }, [...CONTEXT_SCHEMA.required, 'corrected']), propertyOrdering: ['sourceLang', 'ipa', 'corrected', 'translation', 'note'] };
 const VERSION = obj({ sentence: str, meaning: str, ipa: str }, ['sentence', 'meaning']);
 const PHRASES = { type: 'ARRAY', items: obj({ phrase: str, meaning: str }, ['phrase', 'meaning']) };
 const REWRITE_SCHEMA = obj({ kind: { type: 'STRING', enum: ['correction', 'rewrite'] }, correct: { type: 'BOOLEAN' }, why: str, phrases: PHRASES, chat: VERSION, polite: VERSION,
@@ -312,7 +314,7 @@ async function translate({ text, context = '', title = '', mode, typed = false, 
           typed ? TYPED_SCHEMA : CONTEXT_SCHEMA, ['sourceLang', 'translation']); // typed: corrected is required, else models skip it
         const from = langs.translateFrom === 'auto' ? j.sourceLang : langs.translateFrom;
         res = remember(key, { from, to: sameLang(from, langs.translateTo) ? langs.back : langs.translateTo,
-          detected: langs.translateFrom === 'auto', translation: j.translation, ipa: j.ipa || '', note: j.note || '', dict: [],
+          detected: langs.translateFrom === 'auto', translation: j.translation, ipa: j.ipa || (sameLang(from, 'en') ? await ipaOf(text) : ''), note: j.note || '', dict: [], // dictionary backs up a single English word
           corrected: j.corrected && j.corrected.trim() !== text.trim() ? j.corrected.trim() : '', via: 'AI' });
       }
       return res;

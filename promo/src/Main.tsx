@@ -6,6 +6,7 @@ import { slide } from "@remotion/transitions/slide";
 import { Backdrop } from "./ui";
 import { Hook } from "./scenes/Hook";
 import { Select } from "./scenes/Select";
+import { Video } from "./scenes/Video";
 import { Langs } from "./scenes/Langs";
 import { Rewrite } from "./scenes/Rewrite";
 import { Review } from "./scenes/Review";
@@ -14,7 +15,7 @@ import { Free } from "./scenes/Free";
 import { Outro } from "./scenes/Outro";
 
 const T = linearTiming({ durationInFrames: 15 });
-export const MAIN_FRAMES = 105 + 210 + 120 + 210 + 150 + 165 + 120 + 120 - 7 * 15;
+export const MAIN_FRAMES = 105 + 210 + 180 + 120 + 210 + 150 + 165 + 120 + 120 - 8 * 15;
 
 export const Main: React.FC = () => (
   <AbsoluteFill>
@@ -25,6 +26,8 @@ export const Main: React.FC = () => (
       <TransitionSeries.Sequence name="Hook" durationInFrames={105}><Hook /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={T} />
       <TransitionSeries.Sequence name="Select" durationInFrames={210}><Select /></TransitionSeries.Sequence>
+      <TransitionSeries.Transition presentation={slide({ direction: "from-right" })} timing={T} />
+      <TransitionSeries.Sequence name="Video" durationInFrames={180}><Video /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={fade()} timing={T} />
       <TransitionSeries.Sequence name="Langs" durationInFrames={120}><Langs /></TransitionSeries.Sequence>
       <TransitionSeries.Transition presentation={slide({ direction: "from-right" })} timing={T} />

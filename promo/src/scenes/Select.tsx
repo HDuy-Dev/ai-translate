@@ -1,6 +1,6 @@
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
-import { C, T, ipa, out, sans, spring } from "../theme";
-import { Browser, Headline, IconBtn } from "../ui";
+import { C, T, out, sans, spring } from "../theme";
+import { Browser, Headline, TransCard } from "../ui";
 
 const P = { fontSize: 27, lineHeight: 1.75, color: "#3f3f46", margin: "0 0 26px" } as const;
 
@@ -23,42 +23,10 @@ const Bubble: React.FC<{ at: number }> = ({ at }) => {
   const flip = n ? { opacity: interpolate(since, [0, 6], [0, 1], C), translate: interpolate(since, [0, 8], ["0px 14px", "0px 0px"], { ...C, easing: out }) } : {};
   const [lang, text, note] = TARGETS[n];
   return (
-    <div style={{
-      position: "absolute", top: "calc(100% + 16px)", left: -40, width: 600, zIndex: 2, whiteSpace: "normal",
-      background: T.bg, border: `1px solid ${T.line}`, borderRadius: 18, boxShadow: T.shadowLg, fontFamily: sans, color: T.text, textAlign: "left",
+    <TransCard to={lang} src="take it with a grain of salt" srcIpa="/teɪk ɪt wɪð ə ɡreɪn əv sɔːlt/" tr={text} note={note} flip={flip} loaded={loaded} style={{
+      position: "absolute", top: "calc(100% + 16px)", left: -40, zIndex: 2,
       transformOrigin: "80px 0", opacity: interpolate(f, [at, at + 8], [0, 1], C), scale: interpolate(f, [at, at + 20], [0.85, 1], { ...C, easing: spring }),
-    }}>
-      <div style={{ padding: "20px 24px 14px", position: "relative" }}>
-        <div style={{ opacity: 1 - loaded, position: "absolute", inset: "24px 24px auto" }}>
-          {["40%", "85%", "60%"].map((w, i) => <div key={w} style={{ width: w, height: i === 1 ? 26 : 18, margin: "12px 0", borderRadius: 8, background: T.soft }} />)}
-        </div>
-        <div style={{ opacity: loaded }}>
-          <div style={{ fontSize: 17, color: T.sub, marginBottom: 6 }}>English → <span style={{ color: T.chat, fontWeight: 600 }}>{lang}</span></div>
-          <div style={{ display: "flex", alignItems: "flex-start" }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 21, color: T.sub }}>take it with a grain of salt</div>
-              <div style={{ fontFamily: ipa, fontSize: 22, color: T.sub, lineHeight: 1.6 }}>/teɪk ɪt wɪð ə ɡreɪn əv sɔːlt/</div>
-            </div>
-            <IconBtn name="volume" color={T.text} size={22} />
-          </div>
-          <div style={{ display: "flex", alignItems: "flex-start", marginTop: 8 }}>
-            <div style={{ flex: 1, fontSize: 29, fontWeight: 600, letterSpacing: "-.01em", lineHeight: 1.3, ...flip }}>{text}</div>
-            <IconBtn name="volume" color={T.text} size={22} />
-            <IconBtn name="copy" size={22} />
-          </div>
-          <div style={{ fontSize: 20, color: T.sub, marginTop: 12, lineHeight: 1.5, minHeight: 60, ...flip }}>{note}</div>
-        </div>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 18px 12px 24px", borderTop: `1px solid ${T.line}` }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 18, fontWeight: 500 }}>
-          ✨ In context
-          <span style={{ width: 44, height: 24, borderRadius: 12, background: T.chat, position: "relative" }}>
-            <span style={{ position: "absolute", top: 3, left: 23, width: 18, height: 18, borderRadius: 9, background: "#fff" }} />
-          </span>
-        </span>
-        <span style={{ display: "flex", alignItems: "center", color: T.sub, fontSize: 18, fontWeight: 600 }}>1×<IconBtn name="settings" size={20} /></span>
-      </div>
-    </div>
+    }} />
   );
 };
 
