@@ -2,12 +2,12 @@
 const $ = id => document.getElementById(id);
 const input = $('input');
 const session = chrome.storage.session;
-// Two tabs, each with its own draft, job state (session[slot]) and history type.
+// Two tabs, each with its own draft and job state (session[slot]); only rewrites have history.
 const TABS = {
   rewrite: { slot: 'rewrite', draft: 'draft', msg: 'rewrite', max: 500, button: 'Rewrite', busy: 'Rewriting…', label: 'Sentence to rewrite',
     placeholder: 'Type a sentence…', empty: 'Your rewrites will show here.', part: 'rewrite' },
   translate: { slot: 'translate', draft: 'translateDraft', msg: 'translateText', max: 1000, button: 'Translate', busy: 'Translating…', label: 'Text to translate',
-    placeholder: 'Type or paste text…', empty: 'Your translations will show here.', part: 'translate' },
+    placeholder: 'Type or paste text…', part: 'translate' },
 };
 let tab = 'rewrite';
 const T = () => TABS[tab];
@@ -50,6 +50,7 @@ function showTab() {
   input.setAttribute('aria-label', T().label);
   input.placeholder = T().placeholder;
   $('home').setAttribute('aria-label', T().button);
+  $('hist').hidden = tab === 'translate';
   $('hist').open = state?.status !== 'done';
   clearNotes();
   drawLangs();
@@ -187,21 +188,21 @@ function cardSave(entry, kind) {
 }
 
 // note: shown before the level pill (a correction's "Already polite").
-function card(kind, cls, title, level, version, sentence = version.text, note = null) {
+function card(kind, cls, title, level, version, sentence = codeText(version.text), note = null) {
   const r = state.result, text = () => version.text;
   const entry = { type: 'rewrite', source: state.input, result: r };
-  const ipa = [version.ipa, version.reading].filter(Boolean).join(' · ');
+  const ipa = version.ipa;
   return el('section', { class: 'result ' + cls, 'data-key': kind },
     el('div', { class: 'head' }, el('span', {}, title), el('span', { class: 'meta' }, note, el('span', { class: 'pill' }, level))),
     el('div', { class: 'row' },
       el('div', { class: 'grow en', lang: r.to }, sentence),
       speakButton(text, 'Read aloud: ' + title, r.to), copyButton(text, 'Copy: ' + title), cardSave(entry, kind)),
-    ipa && el('div', { class: 'ex ipa' }, ipa),
-    el('div', { class: 'sub vi', lang: r.from }, version.meaning));
+    ipa && el('div', { class: r.kind === 'correction' ? 'ex ipa' : 'ipa' }, ipa),
+    el('div', { class: 'sub vi', lang: r.from }, codeText(version.meaning)));
 }
 
 // Rewrite: Chat and Polite. A correction (missing kind = older entries = rewrite) keeps both cards: the user's sentence,
-// corrected and highlighted, sits in the card of its own style and the AI writes the other; Show details adds IPA,
+// corrected and highlighted, sits in the card of its own style and the AI writes the other; Show details adds IPA (a plain rewrite shows it right away),
 // You wrote, Why and Phrases to remember.
 function rewriteCards() {
   const r = state.result, correction = r.kind === 'correction', fix = fixedSlot(r), shown = shownSlots(r);

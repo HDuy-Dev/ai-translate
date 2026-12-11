@@ -69,7 +69,7 @@ export const Select: React.FC = () => {
   return (
     <AbsoluteFill style={{ fontFamily: sans }}>
       <div style={{ position: "absolute", left: 120, top: 0, bottom: 0, display: "flex", alignItems: "center", width: 660 }}>
-        <Headline at={6} kicker="Select to translate" title={<>Select it.<br />Get it.</>} sub="Meaning in context, IPA and voice — into any of 16 languages, right on the page." />
+        <Headline at={6} kicker="Select to translate" title={<>Select it.<br />Get it.</>} sub="Meaning in context, IPA and voice — into any of 249 languages, right on the page." />
       </div>
       <Browser url="dailyreads.blog/the-quiet-economics-of-hype" width={1060} height={860} style={{
         position: "absolute", right: 80, top: 110,

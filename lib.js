@@ -82,11 +82,111 @@
     return 'Couldn’t reach Google. Try again.';
   }
 
-  // Languages the user can pick. code: what Google Translate takes; name: in the language itself, so anyone finds theirs.
-  const LANGS = [['vi', 'Tiếng Việt'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文 (简体)'],
-    ['zh-TW', '中文 (繁體)'], ['th', 'ไทย'], ['id', 'Bahasa Indonesia'], ['hi', 'हिन्दी'], ['fr', 'Français'],
-    ['de', 'Deutsch'], ['es', 'Español'], ['pt', 'Português'], ['it', 'Italiano'], ['ru', 'Русский'], ['ar', 'العربية']];
-  const baseLang = tag => String(tag || '').toLowerCase().split(/[-_]/)[0];
+  // Every language Google Translate offers: [code it takes, picker label, English name]. The common ones come first.
+  const LANGS = [
+    ['vi', 'Tiếng Việt', 'Vietnamese'], ['en', 'English', 'English'], ['ja', '日本語', 'Japanese'],
+    ['ko', '한국어', 'Korean'], ['zh-CN', '中文 (简体)', 'Chinese (Simplified)'],
+    ['zh-TW', '中文 (繁體)', 'Chinese (Traditional)'], ['th', 'ไทย', 'Thai'], ['id', 'Bahasa Indonesia', 'Indonesian'],
+    ['hi', 'हिन्दी', 'Hindi'], ['fr', 'Français', 'French'], ['de', 'Deutsch', 'German'],
+    ['es', 'Español', 'Spanish'], ['pt', 'Português', 'Portuguese (Brazil)'], ['it', 'Italiano', 'Italian'],
+    ['ru', 'Русский', 'Russian'], ['ar', 'العربية', 'Arabic'], ['ab', 'Abkhaz', 'Abkhaz'],
+    ['ace', 'Acehnese', 'Acehnese'], ['ach', 'Acholi', 'Acholi'], ['aa', 'Afar', 'Afar'],
+    ['af', 'Afrikaans', 'Afrikaans'], ['sq', 'Albanian – shqip', 'Albanian'], ['alz', 'Alur', 'Alur'],
+    ['am', 'Amharic – አማርኛ', 'Amharic'], ['hy', 'Armenian – հայերեն', 'Armenian'],
+    ['as', 'Assamese – অসমীয়া', 'Assamese'], ['av', 'Avar', 'Avar'], ['awa', 'Awadhi', 'Awadhi'],
+    ['ay', 'Aymara', 'Aymara'], ['az', 'Azerbaijani – azərbaycan', 'Azerbaijani'], ['ban', 'Balinese', 'Balinese'],
+    ['bal', 'Baluchi', 'Baluchi'], ['bm', 'Bambara – bamanakan', 'Bambara'], ['bci', 'Baoulé', 'Baoulé'],
+    ['ba', 'Bashkir – башҡорт', 'Bashkir'], ['eu', 'Basque – euskara', 'Basque'],
+    ['btx', 'Batak Karo', 'Batak Karo'], ['bts', 'Batak Simalungun', 'Batak Simalungun'],
+    ['bbc', 'Batak Toba', 'Batak Toba'], ['be', 'Belarusian – беларуская', 'Belarusian'],
+    ['bem', 'Bemba – Ichibemba', 'Bemba'], ['bn', 'Bengali – বাংলা', 'Bengali'], ['bew', 'Betawi', 'Betawi'],
+    ['bho', 'Bhojpuri – भोजपुरी', 'Bhojpuri'], ['bik', 'Bikol', 'Bikol'], ['bs', 'Bosnian – bosanski', 'Bosnian'],
+    ['br', 'Breton – brezhoneg', 'Breton'], ['bg', 'Bulgarian – български', 'Bulgarian'],
+    ['bua', 'Buryat – буряад', 'Buryat'], ['yue', 'Cantonese – 粵語', 'Cantonese'],
+    ['ca', 'Catalan – català', 'Catalan'], ['ceb', 'Cebuano', 'Cebuano'], ['ch', 'Chamorro', 'Chamorro'],
+    ['ce', 'Chechen – нохчийн', 'Chechen'], ['ny', 'Chichewa', 'Chichewa'], ['chk', 'Chuukese', 'Chuukese'],
+    ['cv', 'Chuvash – чӑваш чӗлхи', 'Chuvash'], ['co', 'Corsican', 'Corsican'],
+    ['crh', 'Crimean Tatar (Cyrillic)', 'Crimean Tatar (Cyrillic)'],
+    ['crh-Latn', 'Crimean Tatar (Latin)', 'Crimean Tatar (Latin)'], ['hr', 'Croatian – hrvatski', 'Croatian'],
+    ['cs', 'Czech – čeština', 'Czech'], ['da', 'Danish – dansk', 'Danish'], ['fa-AF', 'Dari', 'Dari'],
+    ['dv', 'Dhivehi', 'Dhivehi'], ['din', 'Dinka', 'Dinka'], ['doi', 'Dogri – डोगरी', 'Dogri'],
+    ['dov', 'Dombe', 'Dombe'], ['nl', 'Dutch – Nederlands', 'Dutch'], ['dyu', 'Dyula', 'Dyula'],
+    ['dz', 'Dzongkha – རྫོང་ཁ', 'Dzongkha'], ['eo', 'Esperanto', 'Esperanto'],
+    ['et', 'Estonian – eesti', 'Estonian'], ['ee', 'Ewe – eʋegbe', 'Ewe'], ['fo', 'Faroese – føroyskt', 'Faroese'],
+    ['fj', 'Fijian', 'Fijian'], ['tl', 'Filipino', 'Filipino'], ['fi', 'Finnish – suomi', 'Finnish'],
+    ['fon', 'Fon', 'Fon'], ['fr-CA', 'French (Canada)', 'French (Canada)'], ['fy', 'Frisian – Frysk', 'Frisian'],
+    ['fur', 'Friulian – furlan', 'Friulian'], ['ff', 'Fulani – Pulaar', 'Fulani'], ['gaa', 'Ga – Gã', 'Ga'],
+    ['gl', 'Galician – galego', 'Galician'], ['ka', 'Georgian – ქართული', 'Georgian'],
+    ['el', 'Greek – Ελληνικά', 'Greek'], ['gn', 'Guarani', 'Guarani'], ['gu', 'Gujarati – ગુજરાતી', 'Gujarati'],
+    ['ht', 'Haitian Creole', 'Haitian Creole'], ['cnh', 'Hakha Chin', 'Hakha Chin'], ['ha', 'Hausa', 'Hausa'],
+    ['haw', 'Hawaiian – ʻŌlelo Hawaiʻi', 'Hawaiian'], ['iw', 'Hebrew – עברית', 'Hebrew'],
+    ['hil', 'Hiligaynon', 'Hiligaynon'], ['hmn', 'Hmong', 'Hmong'], ['hu', 'Hungarian – magyar', 'Hungarian'],
+    ['hrx', 'Hunsrik', 'Hunsrik'], ['iba', 'Iban', 'Iban'], ['is', 'Icelandic – íslenska', 'Icelandic'],
+    ['ig', 'Igbo', 'Igbo'], ['ilo', 'Ilocano', 'Ilocano'], ['iu-Latn', 'Inuktut (Latin)', 'Inuktut (Latin)'],
+    ['iu', 'Inuktut (Syllabics)', 'Inuktut (Syllabics)'], ['ga', 'Irish – Gaeilge', 'Irish'],
+    ['jam', 'Jamaican Patois', 'Jamaican Patois'], ['jw', 'Javanese – Jawa', 'Javanese'],
+    ['kac', 'Jingpo', 'Jingpo'], ['kl', 'Kalaallisut', 'Kalaallisut'], ['kn', 'Kannada – ಕನ್ನಡ', 'Kannada'],
+    ['kr', 'Kanuri', 'Kanuri'], ['pam', 'Kapampangan', 'Kapampangan'], ['kk', 'Kazakh – қазақ тілі', 'Kazakh'],
+    ['kha', 'Khasi', 'Khasi'], ['km', 'Khmer – ខ្មែរ', 'Khmer'], ['cgg', 'Kiga – Rukiga', 'Kiga'],
+    ['kg', 'Kikongo', 'Kikongo'], ['rw', 'Kinyarwanda – Ikinyarwanda', 'Kinyarwanda'], ['ktu', 'Kituba', 'Kituba'],
+    ['trp', 'Kokborok', 'Kokborok'], ['kv', 'Komi', 'Komi'], ['gom', 'Konkani – कोंकणी', 'Konkani'],
+    ['kri', 'Krio', 'Krio'], ['ku', 'Kurdish (Kurmanji) – kurdî (kurmancî)', 'Kurdish (Kurmanji)'],
+    ['ckb', 'Kurdish (Sorani) – کوردیی ناوەندی', 'Kurdish (Sorani)'], ['ky', 'Kyrgyz – кыргызча', 'Kyrgyz'],
+    ['lo', 'Lao – ລາວ', 'Lao'], ['ltg', 'Latgalian', 'Latgalian'], ['la', 'Latin', 'Latin'],
+    ['lv', 'Latvian – latviešu', 'Latvian'], ['lij', 'Ligurian – ligure', 'Ligurian'],
+    ['li', 'Limburgish', 'Limburgish'], ['ln', 'Lingala – lingála', 'Lingala'],
+    ['lt', 'Lithuanian – lietuvių', 'Lithuanian'], ['lmo', 'Lombard', 'Lombard'], ['lg', 'Luganda', 'Luganda'],
+    ['luo', 'Luo – Dholuo', 'Luo'], ['lb', 'Luxembourgish – Lëtzebuergesch', 'Luxembourgish'],
+    ['mk', 'Macedonian – македонски', 'Macedonian'], ['mad', 'Madurese', 'Madurese'],
+    ['mai', 'Maithili – मैथिली', 'Maithili'], ['mak', 'Makassar', 'Makassar'], ['mg', 'Malagasy', 'Malagasy'],
+    ['ms', 'Malay – Melayu', 'Malay'], ['ms-Arab', 'Malay (Jawi)', 'Malay (Jawi)'],
+    ['ml', 'Malayalam – മലയാളം', 'Malayalam'], ['mt', 'Maltese – Malti', 'Maltese'], ['mam', 'Mam', 'Mam'],
+    ['gv', 'Manx – Gaelg', 'Manx'], ['mi', 'Maori – Māori', 'Maori'], ['mr', 'Marathi – मराठी', 'Marathi'],
+    ['mh', 'Marshallese', 'Marshallese'], ['mwr', 'Marwadi', 'Marwadi'],
+    ['mfe', 'Mauritian Creole – kreol morisien', 'Mauritian Creole'], ['chm', 'Meadow Mari', 'Meadow Mari'],
+    ['mni-Mtei', 'Meiteilon (Manipuri)', 'Meiteilon (Manipuri)'], ['min', 'Minang', 'Minang'],
+    ['lus', 'Mizo', 'Mizo'], ['mn', 'Mongolian – монгол', 'Mongolian'],
+    ['my', 'Myanmar (Burmese) – မြန်မာ', 'Myanmar (Burmese)'],
+    ['nhe', 'Nahuatl (Eastern Huasteca)', 'Nahuatl (Eastern Huasteca)'], ['ndc-ZW', 'Ndau', 'Ndau'],
+    ['nr', 'Ndebele (South)', 'Ndebele (South)'], ['new', 'Nepalbhasa (Newari)', 'Nepalbhasa (Newari)'],
+    ['ne', 'Nepali – नेपाली', 'Nepali'], ['bm-Nkoo', 'NKo', 'NKo'], ['no', 'Norwegian – norsk', 'Norwegian'],
+    ['nus', 'Nuer – Thok Nath', 'Nuer'], ['oc', 'Occitan', 'Occitan'],
+    ['or', 'Odia (Oriya) – ଓଡ଼ିଆ', 'Odia (Oriya)'], ['om', 'Oromo – Oromoo', 'Oromo'],
+    ['os', 'Ossetian – ирон', 'Ossetian'], ['pag', 'Pangasinan', 'Pangasinan'], ['pap', 'Papiamento', 'Papiamento'],
+    ['ps', 'Pashto – پښتو', 'Pashto'], ['fa', 'Persian – فارسی', 'Persian'], ['pl', 'Polish – polski', 'Polish'],
+    ['pt-PT', 'Portuguese (Portugal)', 'Portuguese (Portugal)'],
+    ['pa', 'Punjabi (Gurmukhi) – ਪੰਜਾਬੀ', 'Punjabi (Gurmukhi)'],
+    ['pa-Arab', 'Punjabi (Shahmukhi)', 'Punjabi (Shahmukhi)'], ['qu', 'Quechua – Runasimi', 'Quechua'],
+    ['kek', 'Qʼeqchiʼ', 'Qʼeqchiʼ'], ['rom', 'Romani', 'Romani'], ['ro', 'Romanian – română', 'Romanian'],
+    ['rn', 'Rundi – Ikirundi', 'Rundi'], ['se', 'Sami (North) – davvisámegiella', 'Sami (North)'],
+    ['sm', 'Samoan', 'Samoan'], ['sg', 'Sango – Sängö', 'Sango'], ['sa', 'Sanskrit – संस्कृत भाषा', 'Sanskrit'],
+    ['sat-Latn', 'Santali (Latin)', 'Santali (Latin)'],
+    ['sat', 'Santali (Ol Chiki) – ᱥᱟᱱᱛᱟᱲᱤ', 'Santali (Ol Chiki)'], ['gd', 'Scots Gaelic – Gàidhlig', 'Scots Gaelic'],
+    ['nso', 'Sepedi – Sesotho sa Leboa', 'Sepedi'], ['sr', 'Serbian – српски', 'Serbian'],
+    ['st', 'Sesotho', 'Sesotho'], ['crs', 'Seychellois Creole', 'Seychellois Creole'], ['shn', 'Shan – တႆး', 'Shan'],
+    ['sn', 'Shona – chiShona', 'Shona'], ['scn', 'Sicilian – sicilianu', 'Sicilian'],
+    ['szl', 'Silesian – ślōnski', 'Silesian'], ['sd', 'Sindhi – سنڌي', 'Sindhi'],
+    ['si', 'Sinhala – සිංහල', 'Sinhala'], ['sk', 'Slovak – slovenčina', 'Slovak'],
+    ['sl', 'Slovenian – slovenščina', 'Slovenian'], ['so', 'Somali – Soomaali', 'Somali'],
+    ['su', 'Sundanese – Basa Sunda', 'Sundanese'], ['sus', 'Susu', 'Susu'], ['sw', 'Swahili – Kiswahili', 'Swahili'],
+    ['ss', 'Swati', 'Swati'], ['sv', 'Swedish – svenska', 'Swedish'], ['ty', 'Tahitian', 'Tahitian'],
+    ['tg', 'Tajik – тоҷикӣ', 'Tajik'], ['ber-Latn', 'Tamazight', 'Tamazight'],
+    ['ber', 'Tamazight (Tifinagh)', 'Tamazight (Tifinagh)'], ['ta', 'Tamil – தமிழ்', 'Tamil'],
+    ['tt', 'Tatar – татар', 'Tatar'], ['te', 'Telugu – తెలుగు', 'Telugu'], ['tet', 'Tetum', 'Tetum'],
+    ['bo', 'Tibetan – བོད་སྐད་', 'Tibetan'], ['ti', 'Tigrinya – ትግርኛ', 'Tigrinya'], ['tiv', 'Tiv', 'Tiv'],
+    ['tpi', 'Tok Pisin', 'Tok Pisin'], ['to', 'Tongan – lea fakatonga', 'Tongan'], ['lua', 'Tshiluba', 'Tshiluba'],
+    ['ts', 'Tsonga', 'Tsonga'], ['tn', 'Tswana – Setswana', 'Tswana'], ['tcy', 'Tulu', 'Tulu'],
+    ['tum', 'Tumbuka', 'Tumbuka'], ['tr', 'Turkish – Türkçe', 'Turkish'],
+    ['tk', 'Turkmen – türkmen dili', 'Turkmen'], ['tyv', 'Tuvan – Тыва', 'Tuvan'], ['ak', 'Twi – Akan', 'Twi'],
+    ['udm', 'Udmurt', 'Udmurt'], ['uk', 'Ukrainian – українська', 'Ukrainian'], ['ur', 'Urdu – اردو', 'Urdu'],
+    ['ug', 'Uyghur – ئۇيغۇرچە', 'Uyghur'], ['uz', 'Uzbek – o‘zbek', 'Uzbek'], ['ve', 'Venda', 'Venda'],
+    ['vec', 'Venetian – veneto', 'Venetian'], ['war', 'Waray', 'Waray'], ['cy', 'Welsh – Cymraeg', 'Welsh'],
+    ['wo', 'Wolof', 'Wolof'], ['xh', 'Xhosa – IsiXhosa', 'Xhosa'], ['sah', 'Yakut – саха тыла', 'Yakut'],
+    ['yi', 'Yiddish – ייִדיש', 'Yiddish'], ['yo', 'Yoruba – Èdè Yorùbá', 'Yoruba'],
+    ['yua', 'Yucatec Maya', 'Yucatec Maya'], ['zap', 'Zapotec', 'Zapotec'], ['zu', 'Zulu – isiZulu', 'Zulu']];
+  // Browser tags Google Translate knows by another code.
+  const ALIASES = { he: 'iw', jv: 'jw', fil: 'tl', nb: 'no', nn: 'no' };
+  const baseLang = tag => { const b = String(tag || '').toLowerCase().split(/[-_]/)[0]; return ALIASES[b] || b; };
   const sameLang = (a, b) => !!baseLang(a) && baseLang(a) === baseLang(b);
   // Closest code in LANGS for a browser or Google tag ('pt-BR' → 'pt', 'zh-HK' → 'zh-CN'), or null.
   const langCode = tag => {
@@ -95,6 +195,9 @@
   };
   // Name of any language code in `inLang` ('ja' in 'vi' → 'Tiếng Nhật'); the code itself if unknown.
   const langName = (code, inLang = 'en') => {
+    // Chrome has no name for many of these codes, so English comes from the list.
+    const known = inLang === 'en' && LANGS.find(([c]) => c === code);
+    if (known) return known[2];
     try { return new Intl.DisplayNames([inLang], { type: 'language' }).of(code) || code; } catch { return code; }
   };
   // Two features, each with its own languages:

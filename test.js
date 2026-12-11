@@ -75,30 +75,42 @@ assert.strictEqual(L.backLang({ translateFrom: 'auto', translateTo: 'vi' }, 'vi'
 assert.strictEqual(L.backLang({ translateFrom: 'auto', translateTo: 'en' }, 'en-US'), 'vi');
 assert.strictEqual(L.langCode('pt_BR'), 'pt');
 assert.strictEqual(L.langCode('zh-TW'), 'zh-TW');
+assert.strictEqual(L.langCode('he-IL'), 'iw'); // Google's old codes
+assert.strictEqual(L.langCode('nb-NO'), 'no');
+assert.strictEqual(L.langCode('fr-FR'), 'fr'); // not fr-CA
+assert.strictEqual(L.langName('ace'), 'Acehnese'); // Chrome has no name for it
+assert.strictEqual(new Set(L.LANGS.map(([c]) => c)).size, L.LANGS.length);
 assert.ok(L.sameLang('zh-CN', 'zh') && !L.sameLang('', ''));
-assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'auto', translateTo: 'zh-CN', back: 'vi' }).includes('into Chinese (China), using'));
+assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'auto', translateTo: 'zh-CN', back: 'vi' }).includes('into Chinese (Simplified), using'));
 assert.ok(B.buildPrompt('x', '', '', { translateFrom: 'vi', translateTo: 'zh-CN', back: 'vi' }).includes('The selected text is in Vietnamese.'));
 assert.ok(!B.buildPrompt('x', '', '').includes('corrected:')); // page selections are not "fixed"
 assert.ok(B.buildPrompt('x', '', '', undefined, true).includes('corrected:'));
-assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('The input may be Chinese (China), English or a mix of both.'));
+assert.ok(B.rewritePrompt('x', { writeFrom: 'zh-CN', writeTo: 'en' }).includes('The input may be Chinese (Simplified), English or a mix of both.'));
 {
   const p = B.rewritePrompt('Let try checkf it frist', { writeFrom: 'vi', writeTo: 'en' });
   assert.ok(/kind/.test(p) && /correction/.test(p));
   assert.ok(/"rewrite" when the whole input is Vietnamese; "correction" when .* or a mix/.test(p)); // only all-source input is a rewrite; a mix is corrected
   assert.ok(/Vietnamese/.test(p)); // why, meanings and reading are for a writeFrom speaker
+  assert.ok(/what the user actually means/.test(p) && /not translate word for word/.test(p)); // messy input is rewritten by intent
+  assert.ok(/minimal correction/.test(p)); // the corrected version still stays minimal, so the user sees their own mistakes
+  assert.ok(/exactly as the user typed them/.test(p) && /backticks only what is code/.test(p) && /"Example:"/.test(p)); // names kept verbatim, only code marked, ideas on their own lines
+  assert.ok(/meaning follows the same lines/.test(p)); // the translation back is laid out like the sentence
+  assert.ok(/add no backticks/.test(p)); // the minimal correction is diffed against the input word by word
   const j = { kind: 'correction', correct: false, why: 'try + V-ing', phrases: [{ phrase: 'try checking', meaning: 'thử kiểm tra' }],
     chat: { sentence: "Let's try checking it first.", meaning: 'Hãy thử…', ipa: '/lɛts/', reading: 'lét' },
     polite: { sentence: 'Shall we try checking it first?', meaning: 'Chúng ta…' } };
   const r = B.rewriteResult(j, { writeFrom: 'vi', writeTo: 'en' });
   assert.deepStrictEqual(r.phrases, [{ text: 'try checking', meaning: 'thử kiểm tra' }]);
-  assert.deepStrictEqual([r.kind, r.correct, r.chat.ipa, r.polite.ipa], ['correction', false, '/lɛts/', '']);
+  assert.deepStrictEqual([r.kind, r.correct, r.chat.ipa, r.polite.ipa], ['correction', false, '/lɛts/', undefined]);
+  const text = sentence => B.rewriteResult({ ...j, chat: { ...j.chat, sentence } }, { writeFrom: 'vi', writeTo: 'en' }).chat.text;
+  assert.deepStrictEqual(['"Hi there."', ' “Use `planId`.” ', 'He said "ok".', '"A" and "B"'].map(text), ['Hi there.', 'Use `planId`.', 'He said "ok".', '"A" and "B"']);
   assert.strictEqual(B.rewriteResult({ ...j, why: 'A. B! C? D.' }, { writeFrom: 'vi', writeTo: 'en' }).why, 'A. B!');
   // fixed: which version holds the user's sentence corrected; chat unless the model says polite; rewrites have none
   assert.deepStrictEqual(['polite', ' Polite', 'chat', undefined].map(fixed => B.rewriteResult({ ...j, fixed }, { writeFrom: 'vi', writeTo: 'en' }).fixed), ['polite', 'polite', 'chat', 'chat']);
   assert.ok(!('fixed' in B.rewriteResult({ ...j, kind: 'rewrite', fixed: 'polite' }, { writeFrom: 'vi', writeTo: 'en' })));
   assert.strictEqual(B.rewriteResult({ ...j, kind: ' Correction' }, { writeFrom: 'vi', writeTo: 'en' }).kind, 'correction');
   const plain = B.rewriteResult({ ...j, kind: 'rewrite' }, { writeFrom: 'vi', writeTo: 'en' });
-  assert.deepStrictEqual([plain.why, plain.phrases, 'ipa' in plain.chat], ['', [], false]);
+  assert.deepStrictEqual([plain.why, plain.phrases, plain.chat.ipa], ['', [], '/lɛts/']);
   console.log('ok correction');
 }
 // Settings merge: per key the later change wins; a value never changed here gives way to the sheet's.
@@ -321,7 +333,7 @@ console.log('ok lib');
     await B.translateText('Pushed back.');
     const s = chrome.storage.session.m.translate;
     assert.deepStrictEqual([s.status, s.result.translation], ['done', 'Bị dời.']);
-    assert.strictEqual(chrome.storage.session.m.history[0].type, 'translate');
+    assert.ok(!chrome.storage.session.m.history.some(h => h.type === 'translate')); // translations are not kept
     globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => null });
     await B.translateText('Pushed back again.');
     assert.deepStrictEqual([chrome.storage.session.m.translate.status, chrome.storage.session.m.translate.error.kind], ['error', 'busy']);
@@ -445,6 +457,8 @@ console.log('ok lib');
     await B.settingsChanged({ writeTo: { newValue: 'en' } });
     assert.strictEqual(settingsTab.find(r => r[0] === 'writeTo')[1], 'en');
     // a rewrite row carries both versions, so it reopens complete on another device
+    const said = { chat: { text: 'a', meaning: 'b', ipa: '/a/' }, polite: { text: 'c', meaning: 'd', ipa: '/c/' }, from: 'fr', to: 'en' };
+    assert.deepStrictEqual(B.itemOf(B.rowOf({ type: 'rewrite', source: 's', time: 0, result: said })).result.polite, { text: 'c', meaning: 'd', ipa: '/c/', reading: '' });
     assert.deepStrictEqual(B.rowOf({ type: 'rewrite', source: 's', time: 0, result: { chat: { text: 'a', meaning: 'b' }, polite: { text: 'c', meaning: 'd' }, from: 'fr', to: 'en' } }).slice(3),
       ['fr', 'en', 'a', 'b', 'c', 'd', '', '']);
     // a correction keeps its kind and details after a round trip through the sheet

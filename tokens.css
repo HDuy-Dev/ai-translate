@@ -135,3 +135,6 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-vi
 .polite-ok{display:flex;align-items:center;gap:4px;color:var(--good);font-size:12px}
 .polite-ok svg{width:12px;height:12px}
 .item .polite-ok{margin-top:4px}
+.en,.en1,.vi,.vi1{white-space:pre-line}
+:is(.en,.en1,.vi,.vi1) code{font:500 .9em ui-monospace,Menlo,monospace;background:var(--line);padding:0 4px;border-radius:4px;white-space:nowrap}
+.item.full .ver :is(.en1,.vi1){white-space:pre-line}

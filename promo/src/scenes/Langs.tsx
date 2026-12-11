@@ -1,7 +1,7 @@
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { C, T, out, sans, spring } from "../theme";
 
-// Same 16 languages as LANGS in lib.js, each with its own name and a hello.
+// The first 16 of LANGS in lib.js, each with its own name and a hello.
 export const LANGS = [
   ["English", "Hello"], ["Tiếng Việt", "Xin chào"], ["日本語", "こんにちは"], ["한국어", "안녕하세요"],
   ["中文 (简体)", "你好"], ["中文 (繁體)", "您好"], ["ไทย", "สวัสดี"], ["Bahasa Indonesia", "Halo"],
@@ -24,7 +24,7 @@ export const Langs: React.FC = () => {
         opacity: interpolate(f, [0, 16], [0, 1], { ...C, easing: out }), translate: interpolate(f, [0, 16], ["0px 40px", "0px 0px"], { ...C, easing: out }) }}>
         <div style={{ color: T.chat, fontSize: 30, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase" }}>Your languages</div>
         <div style={{ fontSize: 96, fontWeight: 800, letterSpacing: "-.04em", color: T.text, marginTop: 10 }}>
-          16 languages. <span style={{ color: T.org }}>Any direction.</span>
+          249 languages. <span style={{ color: T.org }}>Any direction.</span>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 380px)", gap: 20, marginTop: 56, position: "relative" }}>
@@ -43,6 +43,10 @@ export const Langs: React.FC = () => {
             </div>
           );
         })}
+      </div>
+      <div style={{ marginTop: 28, fontSize: 30, fontWeight: 600, color: T.sub,
+        opacity: interpolate(f, [TILE_AT + LANGS.length * TILE_EVERY, TILE_AT + LANGS.length * TILE_EVERY + 8], [0, 1], C) }}>
+        …and 233 more, everything Google Translate offers
       </div>
     </AbsoluteFill>
   );

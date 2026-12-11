@@ -2,7 +2,7 @@ import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { C, T, out, sans, spring } from "../theme";
 
 
-// Idioms in several of the 16 languages: the confusing bit is never just English.
+// Idioms in several languages: the confusing bit is never just English.
 const PHRASES = [
   { t: "take it with a grain of salt", x: 140, y: 170, d: 0 },
   { t: "猿も木から落ちる", x: 1330, y: 150, d: 5 },

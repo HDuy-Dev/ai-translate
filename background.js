@@ -52,24 +52,27 @@ First decide kind: "rewrite" when the whole input is ${F}; "correction" when it 
 Return two versions, both in ${T}:
 - chat: a Slack/Teams message: natural, short, CEFR A1 vocabulary.
 - polite: an email or formal message: polite, CEFR A2/B1.
-Each version has sentence (in ${T}) and meaning (what sentence says, in ${F}).
+Each version has sentence (in ${T}), meaning (what sentence says, in ${F}) and ipa (how to say the whole sentence: IPA for English, else a common romanization; empty when sentence is longer than one sentence).
+The input is often hard to follow: words out of order, a missing subject, ideas repeated or jumping around. First work out what the user actually means, then write it so a reader gets it at once: put the ideas in a logical order, one idea per sentence, keep every point and add none. Do not translate word for word.
+Keep names, IDs, code and values exactly as the user typed them (same letters and case). Wrap in backticks only what is code or a literal value: a field or variable name, an ID, a plan or config value (like \`planId\` or \`mp69\`); never plain words, team names or abbreviations (FE, BRE check, current plan name).
+When there are several ideas, put a line break between them, and start an example on its own line with "Example:". Do not wrap sentence in quotation marks.
+meaning follows the same lines and the same backticked values as sentence.
 
 In a correction:
 - fixed: "polite" when the user's sentence is polite or formal, else "chat".
-- The version named by fixed is the minimal correction of the user's sentence: change only what is wrong, and put any ${F} part into ${T}.
-- The other version is written fresh in its own style, with the same meaning. If the corrected sentence already fits that style too, it is exactly the corrected sentence, word for word.
+- The version named by fixed is the minimal correction of the user's sentence: change only what is wrong, and put any ${F} part into ${T}; add no backticks or line breaks.
+- The other version is written fresh in its own style: the clear version of what the user means. If the corrected sentence is already clear and fits that style too, it is exactly the corrected sentence, word for word.
 - correct: true when nothing needed changing.
 - why: at most 2 short sentences (under 30 words) in ${F}, only about what the correction changed; no general advice.
 - phrases: always 1-3 items worth remembering, taken from the corrected sentence, each with phrase (in ${T}) and meaning (in ${F}).
-- each version also has ipa (IPA for English, else a common romanization or empty) and reading (how a ${F} speaker would sound it out in ${F} script; empty if none).
-In a rewrite: fixed is "chat", correct is false, why is empty, phrases is empty, and ipa and reading are empty.`;
+In a rewrite: fixed is "chat", correct is false, why is empty and phrases is empty.`;
 }
 
 const str = { type: 'STRING' };
 const obj = (properties, required) => ({ type: 'OBJECT', properties, required });
 const CONTEXT_SCHEMA = obj({ sourceLang: str, translation: str, ipa: str, note: str }, ['sourceLang', 'translation']);
 const TYPED_SCHEMA = obj({ ...CONTEXT_SCHEMA.properties, corrected: str }, ['sourceLang', 'translation', 'corrected']);
-const VERSION = obj({ sentence: str, meaning: str, ipa: str, reading: str }, ['sentence', 'meaning']);
+const VERSION = obj({ sentence: str, meaning: str, ipa: str }, ['sentence', 'meaning']);
 const PHRASES = { type: 'ARRAY', items: obj({ phrase: str, meaning: str }, ['phrase', 'meaning']) };
 const REWRITE_SCHEMA = obj({ kind: { type: 'STRING', enum: ['correction', 'rewrite'] }, correct: { type: 'BOOLEAN' }, why: str, phrases: PHRASES, chat: VERSION, polite: VERSION,
   fixed: { type: 'STRING', enum: ['chat', 'polite'] } }, ['kind', 'why', 'phrases', 'chat', 'polite']);
@@ -115,12 +118,11 @@ const EXERCISE_SCHEMAS = {
   make: obj({ prompt: str, example: str }, ['prompt', 'example']),
 };
 
-// The model's rewrite JSON → what the popup shows; a plain rewrite keeps today's fields only.
+// The model's rewrite JSON → what the popup shows; why and phrases belong to a correction only.
 function rewriteResult(j, langs) {
   const correction = String(j.kind).trim().toLowerCase() === 'correction'; // Groq's JSON mode does not enforce the enum
-  const version = v => correction
-    ? { text: v.sentence, meaning: v.meaning, ipa: v.ipa || '', reading: v.reading || '' }
-    : { text: v.sentence, meaning: v.meaning };
+  const unquote = t => String(t || '').trim().replace(/^["“]([^"“”]*)["”]$/, '$1'); // models still wrap it in quotes now and then
+  const version = v => ({ text: unquote(v.sentence), meaning: v.meaning, ...(v.ipa && { ipa: v.ipa }) });
   return {
     chat: version(j.chat), polite: version(j.polite), from: langs.writeFrom, to: langs.writeTo,
     kind: correction ? 'correction' : 'rewrite',
@@ -325,7 +327,7 @@ async function translate({ text, context = '', title = '', mode, typed = false, 
 
 let latest = 0; // one monotonic counter for every slot, so a newer job is never mistaken for an older one
 // Popup jobs (rewrite, translate): state lives in session[slot] so the popup can close and reopen mid-request.
-async function runJob(slot, input, max, work, type) {
+async function runJob(slot, input, max, work, type) { // type: history type; omitted = not kept
   const requestId = (latest = Math.max(Date.now(), latest + 1));
   const base = { input, requestId, startedAt: Date.now() };
   // Drop the answer if a newer request started or the popup cleared this one.
@@ -340,7 +342,7 @@ async function runJob(slot, input, max, work, type) {
     const blocked = checkText(input, max);
     if (blocked) return await finish({ status: 'error', error: { kind: blocked, message: '' } });
     const result = await work(input, await getLangs());
-    if (await finish({ status: 'done', result })) await record(type, input, result);
+    if (await finish({ status: 'done', result }) && type) await record(type, input, result);
   } catch (e) { await finish({ status: 'error', error: e.kind ? e : errorOf(e) }); } // work may throw an already-classified error
 }
 
@@ -368,7 +370,7 @@ const translateText = (input, useAI) => runJob('translate', input, 1000, async i
   if (res.error) throw res.error;
   if (res.blocked) throw { kind: res.blocked, message: '' };
   return res;
-}, 'translate');
+});
 
 // ---------- Google Sheets: a sheet in the user's own Drive (drive.file scope: only files this extension made) ----------
 // launchWebAuthFlow, not getAuthToken: getAuthToken only works in Google Chrome, this works in every Chromium browser.
@@ -441,7 +443,8 @@ const rowOf = ({ type, source, result, time }) => {
   const sound = v => ({ ipa: v.ipa || '', reading: v.reading || '' });
   return [new Date(time).toISOString(), type, source, result.from || '', result.to || '', main.text, main.meaning,
     ...(rewrite ? [result.polite.text, result.polite.meaning, fix ? 'correction' : '',
-      fix ? JSON.stringify({ why: result.why || '', phrases: result.phrases || [], fixed: result.fixed || 'chat', chat: sound(result.chat), polite: sound(result.polite) }) : ''] : [])];
+      fix ? JSON.stringify({ why: result.why || '', phrases: result.phrases || [], fixed: result.fixed || 'chat', chat: sound(result.chat), polite: sound(result.polite) })
+        : result.chat.ipa || result.polite.ipa ? JSON.stringify({ chat: sound(result.chat), polite: sound(result.polite) }) : ''] : [])];
 };
 
 // Rows not sent yet wait in sheetQueue: made while not connected (sent on the next connect),
@@ -802,8 +805,7 @@ async function checkKey(key, provider = 'gemini') {
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg, _sender, send) => {
     const fail = e => send({ error: errorOf(e) });
-    // Page selections go to history here; the popup's own translate is recorded by runJob.
-    if (msg.type === 'translate') translate(msg).then(r => { if (r.translation) record('translate', msg.text, r); send(r); }, fail);
+    if (msg.type === 'translate') translate(msg).then(send, fail); // translations are not kept in history
     else if (msg.type === 'rewrite') { rewrite(msg.input).catch(e => console.warn('rewrite', e)); send({ ok: true }); }
     else if (msg.type === 'translateText') { translateText(msg.input, msg.ai).catch(e => console.warn('translate', e)); send({ ok: true }); }
     else if (msg.type === 'checkKey') checkKey(msg.key, msg.provider).then(send, fail);

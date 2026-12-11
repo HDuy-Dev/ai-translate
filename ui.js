@@ -73,7 +73,7 @@
     if (!voice) return false;
     const { rate = 1 } = await chrome.storage.local.get('rate').catch(() => ({}));
     if (mine !== speaking) return true;
-    for (const part of splitSentences(text)) {
+    for (const part of splitSentences(text.replace(/`/g, ''))) { // backticks mark code for Slack, not for the voice
       speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(part), { voice, lang: voice.lang, rate }));
     }
     return true;
@@ -214,6 +214,8 @@
       phrases.length > 0 && el('dd', { class: 'chips' }, ...phrases.map(p => el('span', { class: 'chip' }, el('span', { lang: r.to }, p.text),
         p.meaning && el('span', { class: 'sub', lang: r.from }, ' — ' + p.meaning)))));
   }
+  // A rewrite's sentence with its `backticked` names shown as code (the text itself keeps the backticks for Copy).
+  const codeText = text => el('span', {}, ...String(text).split('`').map((part, i) => (i % 2 ? el('code', {}, part) : part)));
   // The changed words of a corrected sentence, highlighted.
   const fixedText = (source, text) => diffView(wordDiff(source, text).filter(([, k]) => k !== 'del'));
   // Said when a correction's other version only repeated it: the corrected sentence fits that style too.
@@ -234,7 +236,7 @@
     const versions = [['chat', 'A1'], ['polite', 'A2/B1']].filter(([k]) => shown.includes(k)).map(([k, level]) => [k, level, item.result[k]]);
     const open = el('button', { type: 'button', class: 'open', 'aria-expanded': 'false', title: 'Show all',
       onclick: () => open.setAttribute('aria-expanded', row.classList.toggle('full')) },
-      el('span', { class: 'en1', lang: to }, fixed ? diffView(wordDiff(item.source, result)) : result),
+      el('span', { class: 'en1', lang: to }, fixed ? diffView(wordDiff(item.source, result)) : codeText(result)),
       // a correction puts what was wrong and its fix on one line, so the second line is its meaning, not the source again
       el('span', { class: 'sub vi1', lang: from }, fixed ? main.meaning : item.source));
     const box = pick && el('input', { type: 'checkbox', class: 'pick', 'aria-label': 'Select: ' + result, onchange: e => pick.onCheck(e.target.checked) });
@@ -262,9 +264,9 @@
       el('div', { class: 'top' }, box, open, top),
       rewrite && el('div', { class: 'detail' }, ...versions.map(([kind, level, v]) => el('div', { class: 'ver' },
         el('div', { class: 'grow' }, el('span', { class: 'tags' }, el('span', { class: 'pill ' + kind }, level)),
-          el('span', { class: 'en1', lang: to }, kind === fix ? fixedText(item.source, v.text) : v.text),
-          fixed && (v.ipa || v.reading) && el('span', { class: 'ipa' }, [v.ipa, v.reading].filter(Boolean).join(' · ')),
-          el('span', { class: 'sub vi1', lang: from }, v.meaning),
+          el('span', { class: 'en1', lang: to }, kind === fix ? fixedText(item.source, v.text) : codeText(v.text)),
+          v.ipa && el('span', { class: 'ipa' }, v.ipa),
+          el('span', { class: 'sub vi1', lang: from }, codeText(v.meaning)),
           kind === fix && shown.length < 2 && el('span', { class: 'polite-ok' }, icon('check'), toneNote(item.result))),
         tools(v.text))),
         fixed && fixDetails(item.source, item.result, {}, false)));
@@ -345,7 +347,7 @@
     }
   }
 
-  const api = { splitSentences, icon, el, speak, stopSpeaking, iconButton, speakButton, copyButton, modeSwitch, menuButton, saveButton, diffView, fixDetails, fixedText, toneNote, historyRow, mountSync, loadFonts };
+  const api = { splitSentences, icon, el, speak, stopSpeaking, iconButton, speakButton, copyButton, modeSwitch, menuButton, saveButton, diffView, fixDetails, fixedText, codeText, toneNote, historyRow, mountSync, loadFonts };
   Object.assign(globalThis, api);
   if (typeof module !== 'undefined') module.exports = api;
 })();

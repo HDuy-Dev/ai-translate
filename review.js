@@ -333,7 +333,7 @@ function render(item, type) {
     tiles.forEach(t => { t.disabled = true; });
     const typed = answer();
     const right = typed ? same(typed, item.sentence) : undefined;
-    const ipa = [item.extra?.ipa, item.extra?.reading].filter(Boolean).join(' · ');
+    const ipa = item.extra?.ipa;
     const [s, good] = sheet({ right, item, typed, diffFrom: item.sentence, solution: item.sentence,
       title: right ? 'That’s right' : right === false ? 'Here’s the answer' : 'Answer',
       extra: [ipa && el('div', { class: 'ipa' }, ipa), type === 'listen' && el('div', { class: 'sub', lang: item.from }, item.meaning)] });

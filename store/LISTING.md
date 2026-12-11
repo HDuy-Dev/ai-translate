@@ -20,29 +20,29 @@ Rebuild images + video: `cd promo && npm run render` (edit content in `promo/src
 **Name:** AI Translate
 
 **Summary (≤132 characters):**
-Translate and rewrite in 16 languages. See what text means in context, fix your sentences, save them and review what you learn.
+AI translates and checks your writing in 249 languages: meaning in context, corrections, and review of what you save.
 
 **Category:** Tools · **Language:** English
 
 **Description:**
 
 ```
-Reading in another language and stuck on a phrase? Writing a message and not sure it sounds right? AI Translate helps with both, in 16 languages and in any direction, right where you are.
+Reading in another language and stuck on a phrase? Writing a message and not sure it sounds right? AI Translate uses AI to translate what you read and to check and correct what you write, in 249 languages and in any direction, right where you are.
 
 SELECT TO TRANSLATE
-• Select any word, phrase or sentence on any page and a small card shows the translation, into any of 16 languages.
-• Turn on "In context" and AI explains what it means in this sentence, not just the dictionary meaning.
+• Select any word, phrase or sentence on any page and a small card shows the translation, into any of 249 languages.
+• Turn on "In context" and AI translates it for you and explains what it means in this sentence, not just the dictionary meaning.
 • IPA pronunciation and read-aloud for words and phrases, at the speed you choose.
 • Copy with one click. Pick your languages right in the card.
 
 TRANSLATE OR REWRITE FROM THE TOOLBAR
 • Watching a video with subtitles? Rest the pointer on a word to see what it means in that sentence, or translate the whole sentence.
 • The toolbar popup has two modes. Translate uses the same languages as select-to-translate.
-• Rewrite: write in any of the 16 languages, the target language or a mix of both, and rewrite into any other.
+• Rewrite: write in any of the 249 languages, the target language or a mix of both, and rewrite into any other.
 • Get two versions: a casual one for chat (Slack, Teams) and a polite one for email.
 • Each version comes with its meaning in your language, so you know exactly what you're sending.
-• Already wrote it in the target language? See the correction with your mistakes highlighted. Details adds why, phrases to remember and the IPA or reading.
-• Each mode keeps its own history.
+• AI checks your writing: already wrote it in the target language? It grades your sentence and shows the correction with your mistakes highlighted. Details adds why, phrases to remember and the IPA.
+• Rewrites are kept in history; translations are not.
 
 SAVE AND REVIEW
 • Save any result or history entry to learn it.
@@ -60,7 +60,7 @@ FREE AND PRIVATE
 • For AI features, add a free Gemini key (Google AI Studio) and/or a free Groq key. If one is busy or out of quota, the other is used automatically.
 • No servers of our own, no tracking, no ads. Your text only goes to the translation/AI service doing the work.
 
-16 languages: English, Tiếng Việt, 日本語, 한국어, 中文 (简体/繁體), ไทย, Bahasa Indonesia, हिन्दी, Français, Deutsch, Español, Português, Italiano, Русский, العربية.
+249 languages (everything Google Translate offers), including English, Tiếng Việt, 日本語, 한국어, 中文 (简体/繁體), ไทย, Bahasa Indonesia, हिन्दी, Français, Deutsch, Español, Português, Italiano, Русский, العربية.
 ```
 
 ## Privacy practices (tab "Privacy")
@@ -72,7 +72,7 @@ Translate text the user selects on web pages and rewrite sentences the user type
 
 | Permission | Justification |
 |---|---|
-| `storage` | Saves the user's language choices, API keys, reading speed, recent history, saved sentences and review progress on the device. |
+| `storage` | Saves the user's language choices, API keys, reading speed, recent rewrites, saved sentences and review progress on the device. |
 | `identity` | Optional "Sign in with Google" so the user can save history and settings to a Google Sheets file in their own Drive. |
 | `alarms` | Retries saving history to the user's Google Sheet every minute when the network or sign-in was unavailable. |
 | Host `translate.googleapis.com`, `clients5.google.com` | Translates the text the user selects. |
@@ -101,7 +101,7 @@ Translate text the user selects on web pages and rewrite sentences the user type
 2. **Google Auth Platform → Audience → Publish app** (in Test users mode, strangers cannot sign in).
    `drive.file` and `email` are non-sensitive scopes, so no security assessment is needed, but Google asks for a
    home page + privacy policy link + verified domain if you put a logo on the consent screen.
-3. **Icon:** own artwork (`promo/src/AppIcon.tsx`), no attribution needed.
+3. **Icon:** own artwork (`promo/public/logo.png`), no attribution needed.
 4. `manifest.json`: bump `version` on every upload.
 5. The video has its own soundtrack (synthesised in `promo/sound.mjs`, no licence needed).
 6. One-time 5 USD developer registration fee if the account is not registered yet.
